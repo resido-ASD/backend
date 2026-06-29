@@ -5,11 +5,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.api.serializers import (
-    UserSummarySerializer,
-    RegisterSerializer,
-)
-from apps.accounts.services import register_user
+from apps.accounts.api.serializers.registration import RegisterSerializer
+from apps.accounts.api.serializers.user import UserSummarySerializer
+from apps.accounts.services.registration import register_user
 
 
 class RegisterAPIView(APIView):
