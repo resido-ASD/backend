@@ -1,3 +1,4 @@
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
@@ -15,6 +16,22 @@ class RegisterAPIView(APIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
 
+    @extend_schema(
+        operation_id="auth_register",
+        summary="Register user",
+        description=(
+            "Creates a new resident, manager, or service worker account."
+        ),
+        tags=["Authentication"],
+        auth=[],
+        request=RegisterSerializer,
+        responses={
+            status.HTTP_201_CREATED: RegisteredUserSerializer,
+            status.HTTP_400_BAD_REQUEST: OpenApiResponse(
+                description="Registration data is invalid.",
+            ),
+        },
+    )
     def post(self, request: Request) -> Response:
         input_serializer = RegisterSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
