@@ -2,11 +2,13 @@ from dataclasses import dataclass
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.base_user import AbstractBaseUser
+from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.exceptions import (
     InactiveAccountError,
     InvalidCredentialsError,
+    InvalidRefreshTokenError,
 )
 
 
@@ -43,3 +45,14 @@ def login_user(
         access=str(refresh_token.access_token),
         refresh=str(refresh_token),
     )
+
+
+def refresh_access_token(
+    *,
+    refresh_token: str,
+) -> str:
+    try:
+        token = RefreshToken(refresh_token)
+        return str(token.access_token)
+    except TokenError as exc:
+        raise InvalidRefreshTokenError() from exc

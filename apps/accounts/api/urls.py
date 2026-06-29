@@ -2,6 +2,7 @@ from django.urls import path
 
 from apps.accounts.api.views.login import LoginAPIView
 from apps.accounts.api.views.registration import RegisterAPIView
+from apps.accounts.api.views.token import RefreshTokenAPIView
 
 
 app_name = "accounts"
@@ -16,5 +17,10 @@ urlpatterns = [
         "login/",
         LoginAPIView.as_view(),
         name="login",
+    ),
+    path(
+        "token/refresh/",
+        RefreshTokenAPIView.as_view(),
+        name="token-refresh",
     ),
 ]
