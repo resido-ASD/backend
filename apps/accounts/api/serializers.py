@@ -136,7 +136,7 @@ class RegisterSerializer(serializers.Serializer):
             raise serializers.ValidationError(error_message)
 
 
-class RegisteredUserSerializer(serializers.Serializer):
+class UserSummarySerializer(serializers.Serializer):
     id = serializers.IntegerField(read_only=True)
     first_name = serializers.CharField(read_only=True)
     last_name = serializers.CharField(read_only=True)

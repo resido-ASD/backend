@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.api.serializers import (
-    RegisteredUserSerializer,
+    UserSummarySerializer,
     RegisterSerializer,
 )
 from apps.accounts.services import register_user
@@ -26,7 +26,7 @@ class RegisterAPIView(APIView):
         auth=[],
         request=RegisterSerializer,
         responses={
-            status.HTTP_201_CREATED: RegisteredUserSerializer,
+            status.HTTP_201_CREATED: UserSummarySerializer,
             status.HTTP_400_BAD_REQUEST: OpenApiResponse(
                 description="Registration data is invalid.",
             ),
@@ -47,7 +47,7 @@ class RegisterAPIView(APIView):
             password=validated_data["password"],
         )
 
-        output_serializer = RegisteredUserSerializer(instance=user)
+        output_serializer = UserSummarySerializer(instance=user)
 
         return Response(
             data=output_serializer.data,
