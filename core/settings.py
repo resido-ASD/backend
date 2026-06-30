@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "apps.accounts",
 
     # Third-party apps
     "rest_framework",
@@ -47,6 +48,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
 ]
 
+AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
