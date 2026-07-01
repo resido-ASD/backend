@@ -8,3 +8,14 @@ class BuildingNotFoundError(ServiceRequestError):
 
 class InvalidUnitError(ServiceRequestError):
     """Raised when the selected unit is invalid for the building."""
+
+class ServiceRequestNotFoundError(ServiceRequestError):
+    """Raised when the requested service request does not exist."""
+
+
+class InvalidServiceWorkerError(ServiceRequestError):
+    """Raised when the selected user is not an active service worker."""
+
+
+class ServiceRequestAccessDeniedError(ServiceRequestError):
+    """Raised when a manager cannot manage the selected request."""
