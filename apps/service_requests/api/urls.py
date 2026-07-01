@@ -1,7 +1,7 @@
 from django.urls import path
 
-from apps.service_requests.api.views.creation import (
-    CreateServiceRequestAPIView,
+from apps.service_requests.api.views.collection import (
+    ServiceRequestCollectionAPIView,
 )
 
 
@@ -10,7 +10,7 @@ app_name = "service_requests"
 urlpatterns = [
     path(
         "",
-        CreateServiceRequestAPIView.as_view(),
-        name="create",
+        ServiceRequestCollectionAPIView.as_view(),
+        name="collection",
     ),
 ]

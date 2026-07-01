@@ -1,12 +1,18 @@
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from drf_spectacular.utils import OpenApiResponse, extend_schema
 
-from apps.accounts.permissions import IsResident
+from apps.accounts.permissions import (
+    IsResident,
+    IsResidentOrManager,
+)
 from apps.service_requests.api.serializers.creation import (
     CreateServiceRequestSerializer,
+)
+from apps.service_requests.api.serializers.listing import (
+    ServiceRequestListSerializer,
 )
 from apps.service_requests.api.serializers.service_request import (
     ServiceRequestDetailSerializer,
@@ -15,13 +21,67 @@ from apps.service_requests.exceptions import (
     BuildingNotFoundError,
     InvalidUnitError,
 )
+from apps.service_requests.selectors.listing import (
+    list_service_requests_for_user,
+)
 from apps.service_requests.services.creation import (
     create_service_request,
 )
 
 
-class CreateServiceRequestAPIView(APIView):
-    permission_classes = (IsResident,)
+class ServiceRequestCollectionAPIView(APIView):
+    def get_permissions(self):
+        if self.request.method == "POST":
+            permission_classes = (IsResident,)
+        else:
+            permission_classes = (IsResidentOrManager,)
+
+        return [
+            permission()
+            for permission in permission_classes
+        ]
+
+    @extend_schema(
+        operation_id="service_request_list",
+        summary="List service requests",
+        description=(
+            "Returns the authenticated resident's own requests or "
+            "the requests belonging to buildings managed by the "
+            "authenticated manager."
+        ),
+        tags=["Service Requests"],
+        responses={
+            status.HTTP_200_OK: ServiceRequestListSerializer(
+                many=True,
+            ),
+            status.HTTP_401_UNAUTHORIZED: OpenApiResponse(
+                description=(
+                    "Authentication credentials were not provided "
+                    "or are invalid."
+                ),
+            ),
+            status.HTTP_403_FORBIDDEN: OpenApiResponse(
+                description=(
+                    "Only residents and managers can access "
+                    "this endpoint."
+                ),
+            ),
+        },
+    )
+    def get(self, request: Request) -> Response:
+        service_requests = list_service_requests_for_user(
+            user=request.user,
+        )
+
+        output_serializer = ServiceRequestListSerializer(
+            instance=service_requests,
+            many=True,
+        )
+
+        return Response(
+            data=output_serializer.data,
+            status=status.HTTP_200_OK,
+        )
 
     @extend_schema(
         operation_id="service_request_create",
@@ -48,12 +108,11 @@ class CreateServiceRequestAPIView(APIView):
             ),
             status.HTTP_403_FORBIDDEN: OpenApiResponse(
                 description=(
-                    "The authenticated user is not a resident."
+                    "Only residents can create service requests."
                 ),
             ),
         },
     )
-
     def post(self, request: Request) -> Response:
         input_serializer = CreateServiceRequestSerializer(
             data=request.data,
@@ -79,8 +138,8 @@ class CreateServiceRequestAPIView(APIView):
                 data={
                     "unit_id": [
                         (
-                            "The selected unit does not exist or does "
-                            "not belong to the selected building."
+                            "The selected unit does not exist or "
+                            "does not belong to the selected building."
                         ),
                     ],
                 },

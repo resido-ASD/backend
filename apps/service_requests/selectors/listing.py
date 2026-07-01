@@ -21,12 +21,12 @@ def list_service_requests_for_user(
         "unit",
     ).order_by("-created_at")
 
-    if user.role == User.Role.RESIDENT:
+    if user.role == User.Role.RESIDENT.value:
         return queryset.filter(
             resident=user,
         )
 
-    if user.role == User.Role.MANAGER:
+    if user.role == User.Role.MANAGER.value:
         return queryset.filter(
             building__manager=user,
         )
