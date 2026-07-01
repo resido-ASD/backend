@@ -19,3 +19,6 @@ class InvalidServiceWorkerError(ServiceRequestError):
 
 class ServiceRequestAccessDeniedError(ServiceRequestError):
     """Raised when a manager cannot manage the selected request."""
+
+class InvalidStatusTransitionError(ServiceRequestError):
+    """Raised when a requested status transition is not allowed."""
