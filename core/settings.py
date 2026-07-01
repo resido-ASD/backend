@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "apps.accounts",
     "apps.buildings",
+    "apps.service_requests",
 
     # Third-party apps
     "rest_framework",

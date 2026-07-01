@@ -1,0 +1,119 @@
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.utils.translation import gettext_lazy as _
+
+from apps.buildings.models import Building, Unit
+
+
+class ServiceRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ASSIGNED = "assigned", "Assigned"
+        IN_PROGRESS = "in_progress", "In Progress"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    title = models.CharField(max_length=150)
+    description = models.TextField()
+    resident = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="service_requests",
+        limit_choices_to={"role": "resident"},
+    )
+    building = models.ForeignKey(
+        Building,
+        on_delete=models.CASCADE,
+        related_name="service_requests",
+    )
+    unit = models.ForeignKey(
+        Unit,
+        on_delete=models.SET_NULL,
+        related_name="service_requests",
+        null=True,
+        blank=True,
+    )
+    assigned_worker = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="assigned_service_requests",
+        null=True,
+        blank=True,
+        limit_choices_to={"role": "service_worker"},
+    )
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="assigned_service_requests_by_manager",
+        null=True,
+        blank=True,
+        limit_choices_to={"role": "manager"},
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    assigned_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def clean(self):
+        super().clean()
+
+        errors = {}
+
+        if self.resident_id and self.resident.role != "resident":
+            errors["resident"] = _(
+                "Only residents can create service requests."
+            )
+
+        if self.assigned_worker_id and self.assigned_worker.role != (
+            "service_worker"
+        ):
+            errors["assigned_worker"] = _(
+                "Assigned worker must have the service worker role."
+            )
+
+        if self.assigned_by_id and self.assigned_by.role != "manager":
+            errors["assigned_by"] = _(
+                "Only managers can assign service requests."
+            )
+
+        if self.unit_id and self.unit.building_id != self.building_id:
+            errors["unit"] = _(
+                "The selected unit must belong to the request building."
+            )
+
+        if (
+            self.assigned_by_id
+            and self.building_id
+            and self.building.manager_id != self.assigned_by_id
+        ):
+            errors["assigned_by"] = _(
+                "Only the manager of this building can assign the request."
+            )
+
+        if self.status in {
+            self.Status.ASSIGNED,
+            self.Status.IN_PROGRESS,
+        } and not self.assigned_worker_id:
+            errors["assigned_worker"] = _(
+                "Assigned and in-progress requests need an assigned worker."
+            )
+
+        if self.status == self.Status.COMPLETED and not self.completed_at:
+            errors["completed_at"] = _(
+                "Completed requests need a completion time."
+            )
+
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return self.title
