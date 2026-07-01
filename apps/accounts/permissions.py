@@ -31,3 +31,9 @@ class IsResidentOrManager(BaseRolePermission):
         "resident",
         "manager",
     })
+
+class IsManagerOrServiceWorker(BaseRolePermission):
+    allowed_roles = frozenset({
+        "manager",
+        "service_worker",
+    })
