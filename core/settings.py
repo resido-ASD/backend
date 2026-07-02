@@ -41,6 +41,8 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "apps.accounts",
+    "apps.buildings",
+    "apps.service_requests",
 
     # Third-party apps
     "rest_framework",
