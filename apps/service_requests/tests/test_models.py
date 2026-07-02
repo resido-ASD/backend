@@ -161,6 +161,36 @@ class ServiceRequestModelTests(TestCase):
             resident=self.resident,
             building=self.building,
             status=ServiceRequest.Status.ASSIGNED,
+            assigned_by=self.manager,
+            assigned_at=timezone.now(),
+        )
+
+        with self.assertRaises(ValidationError):
+            request.full_clean()
+
+    def test_assigned_request_needs_assigning_manager(self):
+        request = ServiceRequest(
+            title="Assigned without manager",
+            description="This request is invalid.",
+            resident=self.resident,
+            building=self.building,
+            assigned_worker=self.worker,
+            status=ServiceRequest.Status.ASSIGNED,
+            assigned_at=timezone.now(),
+        )
+
+        with self.assertRaises(ValidationError):
+            request.full_clean()
+
+    def test_assigned_request_needs_assigned_at(self):
+        request = ServiceRequest(
+            title="Assigned without time",
+            description="This request is invalid.",
+            resident=self.resident,
+            building=self.building,
+            assigned_worker=self.worker,
+            assigned_by=self.manager,
+            status=ServiceRequest.Status.ASSIGNED,
         )
 
         with self.assertRaises(ValidationError):
@@ -190,7 +220,55 @@ class ServiceRequestModelTests(TestCase):
             assigned_worker=self.worker,
             assigned_by=self.manager,
             status=ServiceRequest.Status.COMPLETED,
+            assigned_at=timezone.now(),
         )
 
         with self.assertRaises(ValidationError):
             request.full_clean()
+
+    def test_completed_request_needs_assignment_details(self):
+        request = ServiceRequest(
+            title="Completed without assignment",
+            description="This request is invalid.",
+            resident=self.resident,
+            building=self.building,
+            status=ServiceRequest.Status.COMPLETED,
+            completed_at=timezone.now(),
+        )
+
+        with self.assertRaises(ValidationError):
+            request.full_clean()
+
+    def test_non_completed_request_cannot_have_completed_at(self):
+        request = ServiceRequest(
+            title="Pending with completion date",
+            description="This request is invalid.",
+            resident=self.resident,
+            building=self.building,
+            status=ServiceRequest.Status.PENDING,
+            completed_at=timezone.now(),
+        )
+
+        with self.assertRaises(ValidationError):
+            request.full_clean()
+
+    def test_assigned_users_are_protected_from_physical_delete(self):
+        request = ServiceRequest.objects.create(
+            title="Assigned request",
+            description="Please fix the elevator.",
+            resident=self.resident,
+            building=self.building,
+            unit=self.unit,
+            assigned_worker=self.worker,
+            assigned_by=self.manager,
+            assigned_at=timezone.now(),
+            status=ServiceRequest.Status.ASSIGNED,
+        )
+
+        self.assertIsNotNone(request.pk)
+
+        with self.assertRaises(ProtectedError):
+            self.worker.delete()
+
+        with self.assertRaises(ProtectedError):
+            self.manager.delete()

@@ -36,7 +36,7 @@ class ServiceRequest(models.Model):
     )
     assigned_worker = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         related_name="assigned_service_requests",
         null=True,
         blank=True,
@@ -44,7 +44,7 @@ class ServiceRequest(models.Model):
     )
     assigned_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         related_name="assigned_service_requests_by_manager",
         null=True,
         blank=True,
@@ -125,17 +125,36 @@ class ServiceRequest(models.Model):
                 "Only the manager of this building can assign the request."
             )
 
-        if self.status in {
+        assigned_statuses = {
             self.Status.ASSIGNED,
             self.Status.IN_PROGRESS,
-        } and not self.assigned_worker_id:
-            errors["assigned_worker"] = _(
-                "Assigned and in-progress requests need an assigned worker."
-            )
+            self.Status.COMPLETED,
+        }
+
+        if self.status in assigned_statuses:
+            if not self.assigned_worker_id:
+                errors["assigned_worker"] = _(
+                    "Assigned, in-progress, and completed requests need an assigned worker."
+                )
+
+            if not self.assigned_by_id:
+                errors["assigned_by"] = _(
+                    "Assigned, in-progress, and completed requests need an assigning manager."
+                )
+
+            if not self.assigned_at:
+                errors["assigned_at"] = _(
+                    "Assigned, in-progress, and completed requests need an assignment time."
+                )
 
         if self.status == self.Status.COMPLETED and not self.completed_at:
             errors["completed_at"] = _(
                 "Completed requests need a completion time."
+            )
+
+        if self.status != self.Status.COMPLETED and self.completed_at:
+            errors["completed_at"] = _(
+                "Only completed requests can have a completion time."
             )
 
         if errors:
