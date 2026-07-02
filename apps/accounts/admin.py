@@ -10,7 +10,17 @@ class CustomUserAdmin(UserAdmin):
         ("Role", {"fields": ("role",)}),
     )
     add_fieldsets = UserAdmin.add_fieldsets + (
-        ("Personal info", {"fields": ("first_name", "last_name", "email", "role")}),
+        (
+            "Personal info",
+            {
+                "fields": (
+                    "first_name",
+                    "last_name",
+                    "email",
+                    "role",
+                )
+            },
+        ),
     )
     list_display = (
         "username",
@@ -21,4 +31,15 @@ class CustomUserAdmin(UserAdmin):
         "is_staff",
         "is_active",
     )
-    list_filter = ("role", "is_staff", "is_superuser", "is_active")
+    list_filter = (
+        "role",
+        "is_staff",
+        "is_superuser",
+        "is_active",
+    )
+    search_fields = (
+        "username",
+        "email",
+        "first_name",
+        "last_name",
+    )
