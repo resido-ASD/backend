@@ -77,13 +77,11 @@ class Unit(models.Model):
         null=True,
         blank=True,
     )
-    resident = models.ForeignKey(
+    residents = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
+        through="UnitResident",
         related_name="residential_units",
-        null=True,
         blank=True,
-        limit_choices_to={"role": "resident"},
     )
     occupancy_status = models.CharField(
         max_length=20,
@@ -116,11 +114,6 @@ class Unit(models.Model):
 
         errors = {}
 
-        if self.resident_id and self.resident.role != "resident":
-            errors["resident"] = _(
-                "Only users with the resident role can be assigned to a unit."
-            )
-
         if (
             self.building_id
             and self.building.total_floors is not None
@@ -130,8 +123,79 @@ class Unit(models.Model):
                 "Floor number cannot be greater than the building floor count."
             )
 
+        if self.pk:
+            has_residents = self.unit_residents.exists()
+
+            if self.occupancy_status == self.OccupancyStatus.VACANT and has_residents:
+                errors["occupancy_status"] = _(
+                    "Vacant units cannot have residents."
+                )
+
+            if self.occupancy_status == self.OccupancyStatus.OCCUPIED and not has_residents:
+                errors["occupancy_status"] = _(
+                    "Occupied units must have at least one resident."
+                )
+
         if errors:
             raise ValidationError(errors)
 
     def __str__(self):
         return f"{self.building} - Unit {self.unit_number}"
+
+
+class UnitResident(models.Model):
+    unit = models.ForeignKey(
+        Unit,
+        on_delete=models.CASCADE,
+        related_name="unit_residents",
+    )
+    resident = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="unit_residencies",
+        limit_choices_to={"role": "resident"},
+    )
+    is_primary = models.BooleanField(default=False)
+    moved_in_at = models.DateField(null=True, blank=True)
+    moved_out_at = models.DateField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("unit__building__name", "unit__unit_number", "resident__username")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("unit", "resident"),
+                name="unique_resident_per_unit",
+            ),
+            models.UniqueConstraint(
+                fields=("unit",),
+                condition=Q(is_primary=True),
+                name="unique_primary_resident_per_unit",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+
+        errors = {}
+
+        if self.resident_id and self.resident.role != "resident":
+            errors["resident"] = _(
+                "Only users with the resident role can be assigned to a unit."
+            )
+
+        if (
+            self.moved_in_at
+            and self.moved_out_at
+            and self.moved_out_at < self.moved_in_at
+        ):
+            errors["moved_out_at"] = _(
+                "Move-out date cannot be before move-in date."
+            )
+
+        if errors:
+            raise ValidationError(errors)
+
+    def __str__(self):
+        return f"{self.resident} in {self.unit}"

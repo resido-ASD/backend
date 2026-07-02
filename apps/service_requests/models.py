@@ -24,7 +24,7 @@ class ServiceRequest(models.Model):
     )
     building = models.ForeignKey(
         Building,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="service_requests",
     )
     unit = models.ForeignKey(
@@ -88,6 +88,32 @@ class ServiceRequest(models.Model):
         if self.unit_id and self.unit.building_id != self.building_id:
             errors["unit"] = _(
                 "The selected unit must belong to the request building."
+            )
+
+        if (
+            self.unit_id
+            and self.resident_id
+            and not self.unit.unit_residents.filter(
+                resident_id=self.resident_id,
+                moved_out_at__isnull=True,
+            ).exists()
+        ):
+            errors["resident"] = _(
+                "The request resident must be an active resident of the selected unit."
+            )
+
+        if (
+            not self.unit_id
+            and self.resident_id
+            and self.building_id
+            and not Unit.objects.filter(
+                building_id=self.building_id,
+                unit_residents__resident_id=self.resident_id,
+                unit_residents__moved_out_at__isnull=True,
+            ).exists()
+        ):
+            errors["resident"] = _(
+                "The request resident must belong to the selected building."
             )
 
         if (

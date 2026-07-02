@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
-from apps.buildings.models import Building, Unit
+from apps.buildings.models import Building, Unit, UnitResident
 
 
 class BuildingModelTests(TestCase):
@@ -79,15 +79,18 @@ class BuildingModelTests(TestCase):
             total_floors=5,
             total_units=20,
         )
-        unit = Unit(
+        unit = Unit.objects.create(
             building=building,
             unit_number="101",
             floor_number=1,
+        )
+        unit_resident = UnitResident(
+            unit=unit,
             resident=self.manager,
         )
 
         with self.assertRaises(ValidationError):
-            unit.full_clean()
+            unit_resident.full_clean()
 
     def test_unit_floor_cannot_be_negative(self):
         building = Building.objects.create(
@@ -105,3 +108,78 @@ class BuildingModelTests(TestCase):
                     unit_number="B1",
                     floor_number=-1,
                 )
+
+    def test_vacant_unit_cannot_have_residents(self):
+        building = Building.objects.create(
+            name="Sunrise Complex",
+            address="Main Street",
+            manager=self.manager,
+            total_floors=5,
+            total_units=20,
+        )
+        unit = Unit.objects.create(
+            building=building,
+            unit_number="101",
+            floor_number=1,
+            occupancy_status=Unit.OccupancyStatus.VACANT,
+        )
+        UnitResident.objects.create(
+            unit=unit,
+            resident=self.resident,
+        )
+
+        with self.assertRaises(ValidationError):
+            unit.full_clean()
+
+    def test_occupied_unit_must_have_residents(self):
+        building = Building.objects.create(
+            name="Sunrise Complex",
+            address="Main Street",
+            manager=self.manager,
+            total_floors=5,
+            total_units=20,
+        )
+        unit = Unit.objects.create(
+            building=building,
+            unit_number="101",
+            floor_number=1,
+            occupancy_status=Unit.OccupancyStatus.OCCUPIED,
+        )
+
+        with self.assertRaises(ValidationError):
+            unit.full_clean()
+
+    def test_unit_can_have_multiple_residents(self):
+        second_resident = self.User.objects.create_user(
+            first_name="Second",
+            last_name="Resident",
+            email="second-resident@example.com",
+            username="second_resident",
+            role="resident",
+            password="S3cure!Pass2026",
+        )
+        building = Building.objects.create(
+            name="Sunrise Complex",
+            address="Main Street",
+            manager=self.manager,
+            total_floors=5,
+            total_units=20,
+        )
+        unit = Unit.objects.create(
+            building=building,
+            unit_number="101",
+            floor_number=1,
+            occupancy_status=Unit.OccupancyStatus.OCCUPIED,
+        )
+
+        UnitResident.objects.create(
+            unit=unit,
+            resident=self.resident,
+            is_primary=True,
+        )
+        UnitResident.objects.create(
+            unit=unit,
+            resident=second_resident,
+        )
+
+        self.assertEqual(unit.residents.count(), 2)

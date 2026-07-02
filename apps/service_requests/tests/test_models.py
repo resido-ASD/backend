@@ -1,9 +1,10 @@
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.db.models import ProtectedError
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.buildings.models import Building, Unit
+from apps.buildings.models import Building, Unit, UnitResident
 from apps.service_requests.models import ServiceRequest
 
 
@@ -53,7 +54,12 @@ class ServiceRequestModelTests(TestCase):
             building=self.building,
             unit_number="101",
             floor_number=1,
+            occupancy_status=Unit.OccupancyStatus.OCCUPIED,
+        )
+        UnitResident.objects.create(
+            unit=self.unit,
             resident=self.resident,
+            is_primary=True,
         )
 
     def test_resident_can_create_pending_request(self):
@@ -92,6 +98,26 @@ class ServiceRequestModelTests(TestCase):
         with self.assertRaises(ValidationError):
             request.full_clean()
 
+    def test_request_resident_must_belong_to_selected_unit(self):
+        other_resident = self.User.objects.create_user(
+            first_name="Other",
+            last_name="Resident",
+            email="other-resident@example.com",
+            username="other_resident",
+            role="resident",
+            password="S3cure!Pass2026",
+        )
+        request = ServiceRequest(
+            title="Invalid resident",
+            description="Resident does not live in this unit.",
+            resident=other_resident,
+            building=self.building,
+            unit=self.unit,
+        )
+
+        with self.assertRaises(ValidationError):
+            request.full_clean()
+
     def test_unit_must_belong_to_request_building(self):
         other_building = Building.objects.create(
             name="Moonlight Complex",
@@ -115,6 +141,18 @@ class ServiceRequestModelTests(TestCase):
 
         with self.assertRaises(ValidationError):
             request.full_clean()
+
+    def test_building_with_requests_is_protected_from_physical_delete(self):
+        ServiceRequest.objects.create(
+            title="Water leak",
+            description="Kitchen pipe is leaking.",
+            resident=self.resident,
+            building=self.building,
+            unit=self.unit,
+        )
+
+        with self.assertRaises(ProtectedError):
+            self.building.delete()
 
     def test_assigned_request_needs_worker(self):
         request = ServiceRequest(
