@@ -35,6 +35,11 @@ urlpatterns = [
         include("apps.service_requests.api.urls"),
     ),
 
+    path(
+        "api/service-requests/",
+        include("apps.service_requests.api.urls"),
+    ),
+    
     # OpenAPI schema
     path(
         "api/schema/",
