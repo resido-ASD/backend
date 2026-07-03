@@ -29,10 +29,6 @@ def update_service_request_status(
     service_request = (
         ServiceRequest.objects
         .select_for_update()
-        .select_related(
-            "building",
-            "assigned_worker",
-        )
         .filter(pk=service_request_id)
         .first()
     )
