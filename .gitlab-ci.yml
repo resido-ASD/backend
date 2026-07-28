@@ -10,6 +10,12 @@ workflow:
     - when: never
 
 
+debug-env:
+  stage: validate
+  script:
+    - echo $DB_HOST
+    - echo $DB_NAME
+
 variables:
   DB_NAME: mydb
   DB_USER: myuser
