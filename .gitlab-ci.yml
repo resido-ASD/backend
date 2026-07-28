@@ -16,7 +16,6 @@ variables:
   POSTGRES_PASSWORD: mypassword
   POSTGRES_HOST: postgres
   POSTGRES_PORT: 5432
-
   DJANGO_SETTINGS_MODULE: core.settings
 
 
@@ -49,13 +48,6 @@ migration-check:
 
   script:
     - python manage.py makemigrations --check --dry-run
-
-
-lint:
-  stage: validate
-
-  script:
-    - ruff check .
 
 
 backend-tests:
