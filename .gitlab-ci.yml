@@ -1,52 +1,77 @@
 stages:
   - validate
   - test
+  - security
+
 
 workflow:
   rules:
     - if: '$CI_COMMIT_BRANCH == "staging"'
     - when: never
 
+
 variables:
-  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  POSTGRES_DB: mydb
+  POSTGRES_USER: myuser
+  POSTGRES_PASSWORD: mypassword
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
 
-  POSTGRES_DB: "mydb"
-  POSTGRES_USER: "myuser"
-  POSTGRES_PASSWORD: "mypassword"
-  POSTGRES_HOST: "postgres"
-  POSTGRES_PORT: "5432"
+  DJANGO_SETTINGS_MODULE: core.settings
 
-  DJANGO_SETTINGS_MODULE: "core.settings"
 
 default:
   image: python:3.12-slim
   interruptible: true
 
+
 cache:
-  key:
-    files:
-      - requirements.txt
   paths:
-    - .cache/pip/
+    - .cache/pip
+
 
 before_script:
   - apt-get update
-  - apt-get install -y --no-install-recommends gcc libpq-dev
-  - rm -rf /var/lib/apt/lists/*
-  - python --version
+  - apt-get install -y gcc libpq-dev
   - pip install --upgrade pip
   - pip install -r requirements.txt
 
+
 django-check:
   stage: validate
+
   script:
     - python manage.py check
+
+
+migration-check:
+  stage: validate
+
+  script:
     - python manage.py makemigrations --check --dry-run
+
+
+lint:
+  stage: validate
+
+  script:
+    - ruff check .
+
 
 backend-tests:
   stage: test
+
   services:
     - name: postgres:16-alpine
       alias: postgres
+
   script:
-    - python manage.py test --verbosity=2
+    - coverage run manage.py test --verbosity=2
+    - coverage report
+
+
+security-check:
+  stage: security
+
+  script:
+    - pip-audit
