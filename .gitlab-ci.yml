@@ -57,7 +57,6 @@ migration-check:
 
 backend-tests:
   stage: test
-
   services:
     - name: postgres:16-alpine
       alias: postgres
@@ -65,16 +64,10 @@ backend-tests:
         POSTGRES_DB: $DB_NAME
         POSTGRES_USER: $DB_USER
         POSTGRES_PASSWORD: $DB_PASSWORD
-
   script:
-    - echo $DB_HOST
-    - getent hosts postgres
-    - pg_isready -h postgres -p 5432
+    - sleep 5
     - coverage run manage.py test --verbosity=2
-
-  # script:
-  #   - coverage run manage.py test --verbosity=2
-  #   - coverage report
+    - coverage report
 
 
 security-check:
