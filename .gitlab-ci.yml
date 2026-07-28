@@ -61,6 +61,10 @@ backend-tests:
   services:
     - name: postgres:16-alpine
       alias: postgres
+      variables:
+        POSTGRES_DB: $DB_NAME
+        POSTGRES_USER: $DB_USER
+        POSTGRES_PASSWORD: $DB_PASSWORD
 
   script:
     - coverage run manage.py test --verbosity=2
