@@ -55,16 +55,6 @@ migration-check:
     - python manage.py makemigrations --check --dry-run
 
 
-variables:
-  DB_NAME: mydb
-  DB_USER: myuser
-  DB_PASSWORD: mypassword
-  DB_HOST: postgres
-  DB_PORT: 5432
-  POSTGRES_DB: mydb
-  POSTGRES_USER: myuser
-  POSTGRES_PASSWORD: mypassword
-
 backend-tests:
   stage: test
   services:
