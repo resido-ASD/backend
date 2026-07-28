@@ -3,36 +3,23 @@ stages:
   - test
   - security
 
-
 workflow:
   rules:
     - if: '$CI_COMMIT_BRANCH == "staging"'
     - when: never
 
-
-debug-env:
-  stage: validate
-  script:
-    - echo $DB_HOST
-    - echo $DB_NAME
-
 variables:
-  DB_NAME: mydb
-  DB_USER: myuser
-  DB_PASSWORD: mypassword
-  DB_HOST: postgres
-  DB_PORT: 5432
-
+  POSTGRES_DB: $DB_NAME
+  POSTGRES_USER: $DB_USER
+  POSTGRES_PASSWORD: $DB_PASSWORD
 
 default:
   image: python:3.12-slim
   interruptible: true
 
-
 cache:
   paths:
     - .cache/pip
-
 
 before_script:
   - apt-get update
@@ -40,20 +27,15 @@ before_script:
   - pip install --upgrade pip
   - pip install -r requirements.txt
 
-
 django-check:
   stage: validate
-
   script:
     - python manage.py check
 
-
 migration-check:
   stage: validate
-
   script:
     - python manage.py makemigrations --check --dry-run
-
 
 backend-tests:
   stage: test
@@ -61,13 +43,10 @@ backend-tests:
     - name: postgres:16-alpine
       alias: postgres
   script:
-    - sleep 5
     - coverage run manage.py test --verbosity=2
     - coverage report
 
-
 security-check:
   stage: security
-
   script:
     - pip-audit || true
