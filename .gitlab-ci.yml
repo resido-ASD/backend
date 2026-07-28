@@ -67,8 +67,14 @@ backend-tests:
         POSTGRES_PASSWORD: $DB_PASSWORD
 
   script:
+    - echo $DB_HOST
+    - getent hosts postgres
+    - pg_isready -h postgres -p 5432
     - coverage run manage.py test --verbosity=2
-    - coverage report
+
+  # script:
+  #   - coverage run manage.py test --verbosity=2
+  #   - coverage report
 
 
 security-check:
