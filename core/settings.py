@@ -152,7 +152,7 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Residential Complex Management API",
     "DESCRIPTION": (
         "API documentation for authentication, users, buildings, "
-        "and service request management."
+        "service request management, and amenity reservations."
     ),
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
