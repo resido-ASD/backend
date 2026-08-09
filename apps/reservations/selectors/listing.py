@@ -10,7 +10,6 @@ def list_reservations_for_user(
 ) -> QuerySet:
     return (
         Reservation.objects.filter(user=user)
-        .select_related("amenity", "amenity__building")
+        .select_related("session", "amenity", "amenity__building")
         .order_by("-created_at")
     )
-

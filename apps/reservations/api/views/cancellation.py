@@ -8,7 +8,10 @@ from apps.accounts.permissions import IsResident
 from apps.reservations.api.serializers.reservation import (
     ReservationSerializer,
 )
-from apps.reservations.exceptions import ReservationNotFoundError
+from apps.reservations.exceptions import (
+    InvalidReservationStatusTransitionError,
+    ReservationNotFoundError,
+)
 from apps.reservations.services.cancellation import cancel_reservation
 
 
@@ -43,6 +46,9 @@ class CancelReservationAPIView(APIView):
                     "resident."
                 ),
             ),
+            status.HTTP_409_CONFLICT: OpenApiResponse(
+                description="An attended reservation cannot be cancelled.",
+            ),
         },
     )
     def patch(
@@ -60,6 +66,11 @@ class CancelReservationAPIView(APIView):
                 data={"detail": "Reservation not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        except InvalidReservationStatusTransitionError:
+            return Response(
+                data={"detail": "An attended reservation cannot be cancelled."},
+                status=status.HTTP_409_CONFLICT,
+            )
 
         output_serializer = ReservationSerializer(instance=reservation)
 
@@ -67,4 +78,3 @@ class CancelReservationAPIView(APIView):
             data=output_serializer.data,
             status=status.HTTP_200_OK,
         )
-

@@ -12,10 +12,10 @@ from apps.reservations.api.serializers.reservation import (
     ReservationSerializer,
 )
 from apps.reservations.exceptions import (
-    AmenityNotFoundError,
+    AmenitySessionNotFoundError,
+    AmenitySessionUnavailableError,
     AmenityUnavailableError,
     ConflictingReservationError,
-    InvalidReservationTimeError,
     ReservationAccessDeniedError,
     ReservationCapacityExceededError,
 )
@@ -65,8 +65,9 @@ class ReservationCollectionAPIView(APIView):
         operation_id="reservations_create",
         summary="Create reservation",
         description=(
-            "Creates a confirmed amenity reservation. Capacity is checked "
-            "inside a database transaction while the amenity row is locked, "
+            "Creates a confirmed reservation for a predefined session. "
+            "Capacity is checked inside a database transaction while the "
+            "session row is locked, "
             "preventing concurrent requests from overbooking the session."
         ),
         tags=["Reservations"],
@@ -75,7 +76,7 @@ class ReservationCollectionAPIView(APIView):
             status.HTTP_201_CREATED: ReservationSerializer,
             status.HTTP_400_BAD_REQUEST: OpenApiResponse(
                 description=(
-                    "The time range is invalid or the amenity is inactive."
+                    "The session or its amenity is inactive or unavailable."
                 ),
             ),
             status.HTTP_401_UNAUTHORIZED: OpenApiResponse(
@@ -90,7 +91,7 @@ class ReservationCollectionAPIView(APIView):
                 ),
             ),
             status.HTTP_404_NOT_FOUND: OpenApiResponse(
-                description="The selected amenity does not exist.",
+                description="The selected session does not exist.",
             ),
             status.HTTP_409_CONFLICT: OpenApiResponse(
                 description=(
@@ -109,19 +110,14 @@ class ReservationCollectionAPIView(APIView):
                 user=request.user,
                 **input_serializer.validated_data,
             )
-        except AmenityNotFoundError:
+        except AmenitySessionNotFoundError:
             return Response(
-                data={"detail": "Amenity not found."},
+                data={"detail": "Amenity session not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        except AmenityUnavailableError:
+        except (AmenitySessionUnavailableError, AmenityUnavailableError):
             return Response(
-                data={"detail": "Amenity is not active."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        except InvalidReservationTimeError:
-            return Response(
-                data={"detail": "Reservation time range is invalid."},
+                data={"detail": "Amenity session is not available."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         except ReservationAccessDeniedError:
@@ -155,4 +151,3 @@ class ReservationCollectionAPIView(APIView):
             data=output_serializer.data,
             status=status.HTTP_201_CREATED,
         )
-
