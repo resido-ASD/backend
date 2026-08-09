@@ -92,6 +92,7 @@ class Reservation(models.Model):
     class Status(models.TextChoices):
         CONFIRMED = "confirmed", "Confirmed"
         CANCELLED = "cancelled", "Cancelled"
+        ATTENDED = "attended", "Attended"
 
     amenity = models.ForeignKey(
         Amenity,

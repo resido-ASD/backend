@@ -1,7 +1,10 @@
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.db import transaction
 
-from apps.reservations.exceptions import ReservationNotFoundError
+from apps.reservations.exceptions import (
+    InvalidReservationStatusTransitionError,
+    ReservationNotFoundError,
+)
 from apps.reservations.models import Amenity, AmenitySession, Reservation
 
 
@@ -38,6 +41,9 @@ def cancel_reservation(
 
     if reservation.status == Reservation.Status.CANCELLED:
         return reservation
+
+    if reservation.status != Reservation.Status.CONFIRMED:
+        raise InvalidReservationStatusTransitionError()
 
     reservation.status = Reservation.Status.CANCELLED
     reservation.save(update_fields=("status", "updated_at"))

@@ -33,7 +33,10 @@ def _has_blocking_overlap(
         .filter(
             Q(status=AmenitySession.Status.ACTIVE)
             | Q(
-                reservations__status=Reservation.Status.CONFIRMED,
+                reservations__status__in=(
+                    Reservation.Status.CONFIRMED,
+                    Reservation.Status.ATTENDED,
+                ),
             ),
         )
         .distinct()
@@ -147,7 +150,10 @@ def update_amenity_session(
         times_changed
         and Reservation.objects.filter(
             session=session,
-            status=Reservation.Status.CONFIRMED,
+            status__in=(
+                Reservation.Status.CONFIRMED,
+                Reservation.Status.ATTENDED,
+            ),
         ).exists()
     ):
         raise AmenitySessionHasReservationsError()

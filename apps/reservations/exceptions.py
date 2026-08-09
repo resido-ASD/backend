@@ -44,3 +44,11 @@ class ConflictingReservationError(ReservationError):
 
 class ReservationNotFoundError(ReservationError):
     """Raised when a resident cannot access a reservation."""
+
+
+class AttendanceBeforeSessionEndError(ReservationError):
+    """Raised when attendance is recorded before the session ends."""
+
+
+class InvalidReservationStatusTransitionError(ReservationError):
+    """Raised when a reservation cannot move to the requested status."""

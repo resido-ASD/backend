@@ -161,6 +161,11 @@ SPECTACULAR_SETTINGS = {
             ("active", "Active"),
             ("inactive", "Inactive"),
         ],
+        "ReservationStatusEnum": [
+            ("confirmed", "Confirmed"),
+            ("cancelled", "Cancelled"),
+            ("attended", "Attended"),
+        ],
     },
 }
 
