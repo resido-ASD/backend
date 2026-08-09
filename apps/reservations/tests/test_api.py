@@ -8,7 +8,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from apps.buildings.models import Building, Unit, UnitResident
-from apps.reservations.models import Amenity, Reservation
+from apps.reservations.models import Amenity, AmenitySession, Reservation
 
 
 class ReservationAPITests(TestCase):
@@ -65,15 +65,18 @@ class ReservationAPITests(TestCase):
         )
         self.start_time = timezone.now() + timedelta(days=1)
         self.end_time = self.start_time + timedelta(hours=1)
+        self.session = AmenitySession.objects.create(
+            amenity=self.amenity,
+            start_time=self.start_time,
+            end_time=self.end_time,
+        )
         self.collection_url = reverse("reservations:collection")
         self.client = APIClient()
         self.client.force_authenticate(user=self.resident)
 
     def reservation_payload(self):
         return {
-            "amenity_id": self.amenity.id,
-            "start_time": self.start_time.isoformat(),
-            "end_time": self.end_time.isoformat(),
+            "session_id": self.session.id,
         }
 
     def test_create_list_and_cancel_reservation_flow(self):
@@ -111,6 +114,7 @@ class ReservationAPITests(TestCase):
     def test_full_session_returns_conflict(self):
         Reservation.objects.create(
             amenity=self.amenity,
+            session=self.session,
             user=self.other_resident,
             start_time=self.start_time,
             end_time=self.end_time,
@@ -128,12 +132,19 @@ class ReservationAPITests(TestCase):
     def test_resident_sees_only_own_reservations(self):
         own_reservation = Reservation.objects.create(
             amenity=self.amenity,
+            session=self.session,
             user=self.resident,
             start_time=self.start_time,
             end_time=self.end_time,
         )
+        other_session = AmenitySession.objects.create(
+            amenity=self.amenity,
+            start_time=self.start_time + timedelta(hours=2),
+            end_time=self.end_time + timedelta(hours=2),
+        )
         Reservation.objects.create(
             amenity=self.amenity,
+            session=other_session,
             user=self.other_resident,
             start_time=self.start_time + timedelta(hours=2),
             end_time=self.end_time + timedelta(hours=2),
@@ -150,6 +161,7 @@ class ReservationAPITests(TestCase):
     def test_resident_cannot_cancel_another_residents_reservation(self):
         reservation = Reservation.objects.create(
             amenity=self.amenity,
+            session=self.session,
             user=self.other_resident,
             start_time=self.start_time,
             end_time=self.end_time,
@@ -163,17 +175,14 @@ class ReservationAPITests(TestCase):
         reservation.refresh_from_db()
         self.assertEqual(reservation.status, Reservation.Status.CONFIRMED)
 
-    def test_invalid_time_range_returns_bad_request(self):
-        payload = self.reservation_payload()
-        payload["end_time"] = self.start_time.isoformat()
-
+    def test_unknown_session_returns_not_found(self):
         response = self.client.post(
             self.collection_url,
-            payload,
+            {"session_id": self.session.id + 1000},
             format="json",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertEqual(Reservation.objects.count(), 0)
 
     def test_manager_cannot_use_resident_reservation_endpoints(self):
@@ -192,21 +201,17 @@ class ReservationAPITests(TestCase):
     def test_cancelled_reservation_restores_availability(self):
         reservation = Reservation.objects.create(
             amenity=self.amenity,
+            session=self.session,
             user=self.resident,
             start_time=self.start_time,
             end_time=self.end_time,
         )
         availability_url = reverse("reservations:availability")
-        query = {
-            "start_time": self.start_time.isoformat(),
-            "end_time": self.end_time.isoformat(),
-        }
-
-        before_cancel = self.client.get(availability_url, query)
+        before_cancel = self.client.get(availability_url)
         self.client.patch(
             reverse("reservations:cancel", args=[reservation.id]),
         )
-        after_cancel = self.client.get(availability_url, query)
+        after_cancel = self.client.get(availability_url)
 
         self.assertEqual(before_cancel.status_code, status.HTTP_200_OK)
         self.assertEqual(

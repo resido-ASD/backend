@@ -10,7 +10,7 @@ from apps.reservations.exceptions import (
     ReservationCapacityExceededError,
     ReservationNotFoundError,
 )
-from apps.reservations.models import Amenity, Reservation
+from apps.reservations.models import Amenity, AmenitySession, Reservation
 from apps.reservations.services.cancellation import cancel_reservation
 from apps.reservations.services.creation import create_reservation
 
@@ -69,10 +69,16 @@ class ReservationServiceTests(TestCase):
         )
         self.start_time = timezone.now() + timedelta(days=1)
         self.end_time = self.start_time + timedelta(hours=1)
+        self.session = AmenitySession.objects.create(
+            amenity=self.amenity,
+            start_time=self.start_time,
+            end_time=self.end_time,
+        )
 
     def test_confirmed_overlap_consumes_capacity(self):
         Reservation.objects.create(
             amenity=self.amenity,
+            session=self.session,
             user=self.resident,
             start_time=self.start_time,
             end_time=self.end_time,
@@ -81,14 +87,13 @@ class ReservationServiceTests(TestCase):
         with self.assertRaises(ReservationCapacityExceededError):
             create_reservation(
                 user=self.other_resident,
-                amenity_id=self.amenity.id,
-                start_time=self.start_time + timedelta(minutes=30),
-                end_time=self.end_time + timedelta(minutes=30),
+                session_id=self.session.id,
             )
 
     def test_cancelled_overlap_does_not_consume_capacity(self):
         Reservation.objects.create(
             amenity=self.amenity,
+            session=self.session,
             user=self.resident,
             start_time=self.start_time,
             end_time=self.end_time,
@@ -97,9 +102,7 @@ class ReservationServiceTests(TestCase):
 
         reservation = create_reservation(
             user=self.other_resident,
-            amenity_id=self.amenity.id,
-            start_time=self.start_time,
-            end_time=self.end_time,
+            session_id=self.session.id,
         )
 
         self.assertEqual(reservation.status, Reservation.Status.CONFIRMED)
@@ -107,16 +110,20 @@ class ReservationServiceTests(TestCase):
     def test_touching_time_ranges_do_not_overlap(self):
         Reservation.objects.create(
             amenity=self.amenity,
+            session=self.session,
             user=self.resident,
             start_time=self.start_time,
             end_time=self.end_time,
         )
 
-        reservation = create_reservation(
-            user=self.resident,
-            amenity_id=self.amenity.id,
+        touching_session = AmenitySession.objects.create(
+            amenity=self.amenity,
             start_time=self.end_time,
             end_time=self.end_time + timedelta(hours=1),
+        )
+        reservation = create_reservation(
+            user=self.resident,
+            session_id=touching_session.id,
         )
 
         self.assertEqual(reservation.status, Reservation.Status.CONFIRMED)
@@ -124,6 +131,7 @@ class ReservationServiceTests(TestCase):
     def test_resident_cannot_create_overlapping_reservations(self):
         Reservation.objects.create(
             amenity=self.amenity,
+            session=self.session,
             user=self.resident,
             start_time=self.start_time,
             end_time=self.end_time,
@@ -134,14 +142,13 @@ class ReservationServiceTests(TestCase):
         with self.assertRaises(ConflictingReservationError):
             create_reservation(
                 user=self.resident,
-                amenity_id=self.amenity.id,
-                start_time=self.start_time + timedelta(minutes=15),
-                end_time=self.end_time + timedelta(minutes=15),
+                session_id=self.session.id,
             )
 
     def test_cancellation_changes_status_and_is_idempotent(self):
         reservation = Reservation.objects.create(
             amenity=self.amenity,
+            session=self.session,
             user=self.resident,
             start_time=self.start_time,
             end_time=self.end_time,
@@ -165,6 +172,7 @@ class ReservationServiceTests(TestCase):
     def test_resident_cannot_cancel_another_residents_reservation(self):
         reservation = Reservation.objects.create(
             amenity=self.amenity,
+            session=self.session,
             user=self.resident,
             start_time=self.start_time,
             end_time=self.end_time,
