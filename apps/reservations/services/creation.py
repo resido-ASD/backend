@@ -1,44 +1,50 @@
-from datetime import datetime
-
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.db import transaction
 from django.utils import timezone
 
 from apps.buildings.models import UnitResident
 from apps.reservations.exceptions import (
-    AmenityNotFoundError,
+    AmenitySessionNotFoundError,
+    AmenitySessionUnavailableError,
     AmenityUnavailableError,
     ConflictingReservationError,
-    InvalidReservationTimeError,
     ReservationAccessDeniedError,
     ReservationCapacityExceededError,
 )
-from apps.reservations.models import Amenity, Reservation
+from apps.reservations.models import Amenity, AmenitySession, Reservation
 
 
 @transaction.atomic
 def create_reservation(
     *,
     user: AbstractBaseUser,
-    amenity_id: int,
-    start_time: datetime,
-    end_time: datetime,
+    session_id: int,
 ) -> Reservation:
-    if end_time <= start_time or start_time <= timezone.now():
-        raise InvalidReservationTimeError()
+    session_reference = (
+        AmenitySession.objects
+        .filter(pk=session_id)
+        .values("amenity_id")
+        .first()
+    )
+
+    if session_reference is None:
+        raise AmenitySessionNotFoundError()
 
     amenity = (
         Amenity.objects.select_for_update()
         .select_related("building")
-        .filter(pk=amenity_id)
-        .first()
+        .get(pk=session_reference["amenity_id"])
     )
-
-    if amenity is None:
-        raise AmenityNotFoundError()
+    session = AmenitySession.objects.select_for_update().get(pk=session_id)
 
     if amenity.status != Amenity.Status.ACTIVE:
         raise AmenityUnavailableError()
+
+    if (
+        session.status != AmenitySession.Status.ACTIVE
+        or session.start_time <= timezone.now()
+    ):
+        raise AmenitySessionUnavailableError()
 
     is_active_resident = UnitResident.objects.filter(
         resident=user,
@@ -52,8 +58,8 @@ def create_reservation(
     overlapping_reservations = Reservation.objects.filter(
         amenity=amenity,
         status=Reservation.Status.CONFIRMED,
-        start_time__lt=end_time,
-        end_time__gt=start_time,
+        start_time__lt=session.end_time,
+        end_time__gt=session.start_time,
     )
 
     if overlapping_reservations.filter(user=user).exists():
@@ -64,9 +70,9 @@ def create_reservation(
 
     return Reservation.objects.create(
         amenity=amenity,
+        session=session,
         user=user,
-        start_time=start_time,
-        end_time=end_time,
+        start_time=session.start_time,
+        end_time=session.end_time,
         status=Reservation.Status.CONFIRMED,
     )
-

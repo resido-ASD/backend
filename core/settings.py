@@ -156,6 +156,17 @@ SPECTACULAR_SETTINGS = {
     ),
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "ActivityStatusEnum": [
+            ("active", "Active"),
+            ("inactive", "Inactive"),
+        ],
+        "ReservationStatusEnum": [
+            ("confirmed", "Confirmed"),
+            ("cancelled", "Cancelled"),
+            ("attended", "Attended"),
+        ],
+    },
 }
 
 # Internationalization
