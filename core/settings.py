@@ -156,6 +156,12 @@ SPECTACULAR_SETTINGS = {
     ),
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "ActivityStatusEnum": [
+            ("active", "Active"),
+            ("inactive", "Inactive"),
+        ],
+    },
 }
 
 # Internationalization

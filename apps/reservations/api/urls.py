@@ -9,6 +9,10 @@ from apps.reservations.api.views.cancellation import (
 from apps.reservations.api.views.collection import (
     ReservationCollectionAPIView,
 )
+from apps.reservations.api.views.sessions import (
+    AmenitySessionCollectionAPIView,
+    AmenitySessionDetailAPIView,
+)
 
 
 app_name = "reservations"
@@ -23,6 +27,16 @@ urlpatterns = [
         "availability/",
         AmenityAvailabilityAPIView.as_view(),
         name="availability",
+    ),
+    path(
+        "sessions/",
+        AmenitySessionCollectionAPIView.as_view(),
+        name="session-collection",
+    ),
+    path(
+        "sessions/<int:session_id>/",
+        AmenitySessionDetailAPIView.as_view(),
+        name="session-detail",
     ),
     path(
         "<int:reservation_id>/cancel/",
