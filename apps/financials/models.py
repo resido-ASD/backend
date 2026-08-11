@@ -36,7 +36,8 @@ class BuildingWallet(models.Model):
 
 class BillingPeriod(models.Model):
     class Status(models.TextChoices):
-        OPEN = "open", "Open"
+        CURRENT = "current", "Current"
+        NEXT = "next", "Next"
         CLOSED = "closed", "Closed"
 
     building = models.ForeignKey(
@@ -50,7 +51,7 @@ class BillingPeriod(models.Model):
     status = models.CharField(
         max_length=10,
         choices=Status.choices,
-        default=Status.OPEN,
+        default=Status.NEXT,
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -63,8 +64,13 @@ class BillingPeriod(models.Model):
             ),
             models.UniqueConstraint(
                 fields=("building",),
-                condition=Q(status="open"),
-                name="one_open_billing_period_per_building",
+                condition=Q(status="current"),
+                name="one_current_billing_period_per_building",
+            ),
+            models.UniqueConstraint(
+                fields=("building",),
+                condition=Q(status="next"),
+                name="one_next_billing_period_per_building",
             ),
             models.CheckConstraint(
                 check=Q(ends_on__gte=F("starts_on")),

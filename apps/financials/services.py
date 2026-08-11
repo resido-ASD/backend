@@ -3,16 +3,20 @@ from decimal import Decimal, ROUND_DOWN
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from apps.buildings.models import Unit
+from apps.buildings.models import Building, Unit
 from apps.financials.exceptions import (
+    BillingPeriodAlreadyExistsError,
+    BillingPeriodOverlapError,
     BuildingHasNoUnitsError,
     FinancialAccessDeniedError,
     InsufficientWalletBalanceError,
-    OpenBillingPeriodNotFoundError,
+    InvalidBillingPeriodDatesError,
+    NextBillingPeriodNotFoundError,
     RequestingUnitRequiredError,
     ServiceCostAlreadySettledError,
     ServiceRequestNotCompletedError,
     ServiceRequestNotFoundError,
+    WalletCreditAmountError,
 )
 from apps.financials.models import (
     BillingPeriod,
@@ -68,15 +72,116 @@ def _get_completed_request_for_manager(*, service_request_id, manager):
     return service_request
 
 
-def _get_open_billing_period(*, building_id):
+def _get_next_billing_period(*, building_id):
     billing_period = (
         BillingPeriod.objects.select_for_update()
-        .filter(building_id=building_id, status=BillingPeriod.Status.OPEN)
+        .filter(building_id=building_id, status=BillingPeriod.Status.NEXT)
         .first()
     )
     if billing_period is None:
-        raise OpenBillingPeriodNotFoundError()
+        raise NextBillingPeriodNotFoundError()
     return billing_period
+
+
+def _lock_managed_building(*, building_id, manager):
+    building = (
+        Building.objects.select_for_update().filter(pk=building_id).first()
+    )
+    if building is None or building.manager_id != manager.pk:
+        raise FinancialAccessDeniedError()
+    return building
+
+
+@transaction.atomic
+def create_billing_period(
+    *,
+    building_id: int,
+    manager,
+    label: str,
+    starts_on,
+    ends_on,
+    status: str,
+):
+    """Create a non-overlapping current or next billing period."""
+    building = _lock_managed_building(
+        building_id=building_id,
+        manager=manager,
+    )
+    if status not in {BillingPeriod.Status.CURRENT, BillingPeriod.Status.NEXT}:
+        raise ValueError("A new billing period must be current or next.")
+    if ends_on < starts_on:
+        raise InvalidBillingPeriodDatesError()
+    if BillingPeriod.objects.filter(
+        building=building,
+        starts_on__lte=ends_on,
+        ends_on__gte=starts_on,
+    ).exists():
+        raise BillingPeriodOverlapError()
+    if BillingPeriod.objects.filter(building=building, status=status).exists():
+        raise BillingPeriodAlreadyExistsError()
+
+    try:
+        return BillingPeriod.objects.create(
+            building=building,
+            label=label,
+            starts_on=starts_on,
+            ends_on=ends_on,
+            status=status,
+        )
+    except IntegrityError as error:
+        raise BillingPeriodAlreadyExistsError() from error
+
+
+@transaction.atomic
+def promote_next_billing_period(*, building_id: int, manager):
+    """Close the current period and atomically promote the next one."""
+    building = _lock_managed_building(
+        building_id=building_id,
+        manager=manager,
+    )
+    periods = BillingPeriod.objects.select_for_update().filter(building=building)
+    next_period = periods.filter(status=BillingPeriod.Status.NEXT).first()
+    if next_period is None:
+        raise NextBillingPeriodNotFoundError()
+
+    current_period = periods.filter(status=BillingPeriod.Status.CURRENT).first()
+    if current_period is not None:
+        current_period.status = BillingPeriod.Status.CLOSED
+        current_period.save(update_fields=("status",))
+
+    next_period.status = BillingPeriod.Status.CURRENT
+    next_period.save(update_fields=("status",))
+    return next_period
+
+
+@transaction.atomic
+def credit_building_wallet(
+    *,
+    building_id: int,
+    manager,
+    amount: Decimal,
+    description: str = "",
+):
+    """Credit a managed building wallet and append an audit transaction."""
+    normalized_amount = Decimal(amount).quantize(CENT)
+    if normalized_amount <= 0:
+        raise WalletCreditAmountError()
+    building = _lock_managed_building(
+        building_id=building_id,
+        manager=manager,
+    )
+    wallet, _ = BuildingWallet.objects.get_or_create(building=building)
+    wallet = BuildingWallet.objects.select_for_update().get(pk=wallet.pk)
+    wallet.balance += normalized_amount
+    wallet.save(update_fields=("balance", "updated_at"))
+    transaction_record = WalletTransaction.objects.create(
+        wallet=wallet,
+        transaction_type=WalletTransaction.Type.CREDIT,
+        amount=normalized_amount,
+        balance_after=wallet.balance,
+        description=description,
+    )
+    return transaction_record
 
 
 @transaction.atomic
@@ -104,7 +209,7 @@ def settle_service_cost(
 
     billing_period = None
     if payment_method != PaymentMethod.BUILDING_WALLET:
-        billing_period = _get_open_billing_period(
+        billing_period = _get_next_billing_period(
             building_id=service_request.building_id,
         )
 

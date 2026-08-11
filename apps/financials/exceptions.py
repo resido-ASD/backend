@@ -18,7 +18,7 @@ class ServiceCostAlreadySettledError(FinancialDomainError):
     pass
 
 
-class OpenBillingPeriodNotFoundError(FinancialDomainError):
+class NextBillingPeriodNotFoundError(FinancialDomainError):
     pass
 
 
@@ -31,4 +31,20 @@ class BuildingHasNoUnitsError(FinancialDomainError):
 
 
 class InsufficientWalletBalanceError(FinancialDomainError):
+    pass
+
+
+class BillingPeriodOverlapError(FinancialDomainError):
+    pass
+
+
+class BillingPeriodAlreadyExistsError(FinancialDomainError):
+    pass
+
+
+class InvalidBillingPeriodDatesError(FinancialDomainError):
+    pass
+
+
+class WalletCreditAmountError(FinancialDomainError):
     pass

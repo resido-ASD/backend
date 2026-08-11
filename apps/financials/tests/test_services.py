@@ -7,11 +7,16 @@ from django.utils import timezone
 
 from apps.buildings.models import Building, Unit, UnitResident
 from apps.financials.exceptions import (
+    BillingPeriodAlreadyExistsError,
+    BillingPeriodOverlapError,
     FinancialAccessDeniedError,
     InsufficientWalletBalanceError,
+    InvalidBillingPeriodDatesError,
+    NextBillingPeriodNotFoundError,
     RequestingUnitRequiredError,
     ServiceCostAlreadySettledError,
     ServiceRequestNotCompletedError,
+    WalletCreditAmountError,
 )
 from apps.financials.models import (
     BillingPeriod,
@@ -21,7 +26,13 @@ from apps.financials.models import (
     UnitCharge,
     WalletTransaction,
 )
-from apps.financials.services import allocate_equally, settle_service_cost
+from apps.financials.services import (
+    allocate_equally,
+    create_billing_period,
+    credit_building_wallet,
+    promote_next_billing_period,
+    settle_service_cost,
+)
 from apps.service_requests.models import ServiceRequest
 
 
@@ -81,6 +92,7 @@ class FinancialAllocationTests(TestCase):
             label="August 2026",
             starts_on=date(2026, 8, 1),
             ends_on=date(2026, 8, 31),
+            status=BillingPeriod.Status.NEXT,
         )
         self.request = ServiceRequest.objects.create(
             title="Plumbing repair",
@@ -117,6 +129,9 @@ class FinancialAllocationTests(TestCase):
             payment_method=PaymentMethod.EQUAL_SPLIT,
         )
         self.assertEqual(UnitCharge.objects.count(), 3)
+        self.assertFalse(
+            UnitCharge.objects.exclude(billing_period=self.billing_period).exists()
+        )
         self.assertEqual(
             sum(UnitCharge.objects.values_list("amount", flat=True)),
             Decimal("100.00"),
@@ -207,4 +222,148 @@ class FinancialAllocationTests(TestCase):
                 manager=self.other_manager,
                 amount=Decimal("50.00"),
                 payment_method=PaymentMethod.REQUESTING_UNIT,
+            )
+
+    def test_unit_charge_methods_require_a_next_period(self):
+        self.billing_period.status = BillingPeriod.Status.CURRENT
+        self.billing_period.save(update_fields=("status",))
+        with self.assertRaises(NextBillingPeriodNotFoundError):
+            settle_service_cost(
+                service_request_id=self.request.id,
+                manager=self.manager,
+                amount=Decimal("50.00"),
+                payment_method=PaymentMethod.REQUESTING_UNIT,
+            )
+        self.assertFalse(ServiceCost.objects.exists())
+
+
+class BillingPeriodAndWalletTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.manager = User.objects.create_user(
+            username="period-manager",
+            email="period-manager@example.com",
+            first_name="Period",
+            last_name="Manager",
+            role="manager",
+        )
+        self.other_manager = User.objects.create_user(
+            username="unrelated-manager",
+            email="unrelated-manager@example.com",
+            first_name="Unrelated",
+            last_name="Manager",
+            role="manager",
+        )
+        self.building = Building.objects.create(
+            name="Period Building",
+            address="Main Street",
+            manager=self.manager,
+            total_floors=2,
+            total_units=2,
+        )
+
+    def create_period(self, **overrides):
+        values = {
+            "building_id": self.building.id,
+            "manager": self.manager,
+            "label": "August 2026",
+            "starts_on": date(2026, 8, 1),
+            "ends_on": date(2026, 8, 31),
+            "status": BillingPeriod.Status.CURRENT,
+        }
+        values.update(overrides)
+        return create_billing_period(**values)
+
+    def test_current_and_next_periods_can_coexist(self):
+        current_period = self.create_period()
+        next_period = self.create_period(
+            label="September 2026",
+            starts_on=date(2026, 9, 1),
+            ends_on=date(2026, 9, 30),
+            status=BillingPeriod.Status.NEXT,
+        )
+        self.assertEqual(current_period.status, BillingPeriod.Status.CURRENT)
+        self.assertEqual(next_period.status, BillingPeriod.Status.NEXT)
+
+    def test_overlapping_period_is_rejected(self):
+        self.create_period()
+        with self.assertRaises(BillingPeriodOverlapError):
+            self.create_period(
+                label="Overlapping",
+                starts_on=date(2026, 8, 15),
+                ends_on=date(2026, 9, 15),
+                status=BillingPeriod.Status.NEXT,
+            )
+
+    def test_second_period_with_same_active_status_is_rejected(self):
+        self.create_period()
+        with self.assertRaises(BillingPeriodAlreadyExistsError):
+            self.create_period(
+                label="September 2026",
+                starts_on=date(2026, 9, 1),
+                ends_on=date(2026, 9, 30),
+            )
+
+    def test_invalid_date_range_is_rejected(self):
+        with self.assertRaises(InvalidBillingPeriodDatesError):
+            self.create_period(
+                starts_on=date(2026, 8, 31),
+                ends_on=date(2026, 8, 1),
+            )
+
+    def test_promoting_next_period_closes_current_period(self):
+        current_period = self.create_period()
+        next_period = self.create_period(
+            label="September 2026",
+            starts_on=date(2026, 9, 1),
+            ends_on=date(2026, 9, 30),
+            status=BillingPeriod.Status.NEXT,
+        )
+        promoted_period = promote_next_billing_period(
+            building_id=self.building.id,
+            manager=self.manager,
+        )
+        current_period.refresh_from_db()
+        next_period.refresh_from_db()
+        self.assertEqual(current_period.status, BillingPeriod.Status.CLOSED)
+        self.assertEqual(next_period.status, BillingPeriod.Status.CURRENT)
+        self.assertEqual(promoted_period, next_period)
+
+    def test_promoting_without_next_period_is_rejected(self):
+        self.create_period()
+        with self.assertRaises(NextBillingPeriodNotFoundError):
+            promote_next_billing_period(
+                building_id=self.building.id,
+                manager=self.manager,
+            )
+
+    def test_wallet_credit_updates_balance_and_audit_log(self):
+        transaction_record = credit_building_wallet(
+            building_id=self.building.id,
+            manager=self.manager,
+            amount=Decimal("150.00"),
+            description="Initial funding",
+        )
+        wallet = BuildingWallet.objects.get(building=self.building)
+        self.assertEqual(wallet.balance, Decimal("150.00"))
+        self.assertEqual(transaction_record.transaction_type, "credit")
+        self.assertEqual(transaction_record.balance_after, Decimal("150.00"))
+
+    def test_non_positive_wallet_credit_is_rejected(self):
+        with self.assertRaises(WalletCreditAmountError):
+            credit_building_wallet(
+                building_id=self.building.id,
+                manager=self.manager,
+                amount=Decimal("0.00"),
+            )
+        self.assertFalse(BuildingWallet.objects.exists())
+
+    def test_other_manager_cannot_manage_period_or_wallet(self):
+        with self.assertRaises(FinancialAccessDeniedError):
+            self.create_period(manager=self.other_manager)
+        with self.assertRaises(FinancialAccessDeniedError):
+            credit_building_wallet(
+                building_id=self.building.id,
+                manager=self.other_manager,
+                amount=Decimal("50.00"),
             )
