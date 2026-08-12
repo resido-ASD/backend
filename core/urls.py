@@ -38,7 +38,10 @@ urlpatterns = [
         "api/reservations/",
         include("apps.reservations.api.urls"),
     ),
-
+    path(
+        "api/financial/",
+        include("apps.financials.api.urls"),
+    ),
     # OpenAPI schema
     path(
         "api/schema/",
