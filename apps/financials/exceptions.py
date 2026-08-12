@@ -48,3 +48,15 @@ class InvalidBillingPeriodDatesError(FinancialDomainError):
 
 class WalletCreditAmountError(FinancialDomainError):
     pass
+
+
+class UnitChargeNotFoundError(FinancialDomainError):
+    pass
+
+
+class UnitChargeAccessDeniedError(FinancialDomainError):
+    pass
+
+
+class UnitChargeAlreadyPaidError(FinancialDomainError):
+    pass

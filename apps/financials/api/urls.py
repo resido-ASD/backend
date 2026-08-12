@@ -1,11 +1,22 @@
 from django.urls import path
 
-from apps.financials.api.views import SettlementAPIView, SettlementPreviewAPIView
+from apps.financials.api.views import (
+    ResidentChargeListAPIView,
+    ResidentChargePaymentAPIView,
+    ResidentPaymentHistoryAPIView,
+    ResidentStatementListAPIView,
+    SettlementAPIView,
+    SettlementPreviewAPIView,
+)
 
 
 app_name = "financials"
 
 urlpatterns = [
+    path("charges/", ResidentChargeListAPIView.as_view(), name="resident-charge-list"),
+    path("charges/<int:charge_id>/pay/", ResidentChargePaymentAPIView.as_view(), name="resident-charge-pay"),
+    path("statements/", ResidentStatementListAPIView.as_view(), name="resident-statement-list"),
+    path("payment-history/", ResidentPaymentHistoryAPIView.as_view(), name="resident-payment-history"),
     path(
         "service-requests/<int:service_request_id>/settlement-preview/",
         SettlementPreviewAPIView.as_view(),

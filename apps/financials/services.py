@@ -17,10 +17,14 @@ from apps.financials.exceptions import (
     ServiceRequestNotCompletedError,
     ServiceRequestNotFoundError,
     WalletCreditAmountError,
+    UnitChargeAccessDeniedError,
+    UnitChargeAlreadyPaidError,
+    UnitChargeNotFoundError,
 )
 from apps.financials.models import (
     BillingPeriod,
     BuildingWallet,
+    ChargePayment,
     PaymentMethod,
     ServiceCost,
     UnitCharge,
@@ -275,6 +279,38 @@ def credit_building_wallet(
         description=description,
     )
     return transaction_record
+
+
+@transaction.atomic
+def pay_unit_charge(*, charge_id: int, resident):
+    """Settle a resident-owned unit charge through the mock gateway."""
+    charge = (
+        UnitCharge.objects.select_for_update(of=("self",))
+        .select_related("unit", "billing_period", "service_cost")
+        .filter(pk=charge_id)
+        .first()
+    )
+    if charge is None:
+        raise UnitChargeNotFoundError()
+    if not charge.unit.unit_residents.filter(
+        resident=resident,
+        moved_out_at__isnull=True,
+    ).exists():
+        raise UnitChargeAccessDeniedError()
+    if charge.status == UnitCharge.Status.PAID:
+        raise UnitChargeAlreadyPaidError()
+
+    paid_at = timezone.now()
+    payment = ChargePayment.objects.create(
+        charge=charge,
+        paid_by=resident,
+        amount=charge.amount,
+        paid_at=paid_at,
+    )
+    charge.status = UnitCharge.Status.PAID
+    charge.paid_at = paid_at
+    charge.save(update_fields=("status", "paid_at", "updated_at"))
+    return payment
 
 
 @transaction.atomic

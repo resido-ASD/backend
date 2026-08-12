@@ -2,7 +2,13 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from apps.financials.models import PaymentMethod, ServiceCost
+from apps.financials.models import (
+    BillingPeriod,
+    ChargePayment,
+    PaymentMethod,
+    ServiceCost,
+    UnitCharge,
+)
 
 
 class MoneyField(serializers.DecimalField):
@@ -54,3 +60,82 @@ class ServiceCostSerializer(serializers.ModelSerializer):
             "created_at",
         )
         read_only_fields = fields
+
+
+class ChargeQuerySerializer(serializers.Serializer):
+    period_status = serializers.ChoiceField(
+        choices=BillingPeriod.Status.choices,
+        required=False,
+    )
+    ordering = serializers.ChoiceField(
+        choices=("created_at", "-created_at", "amount", "-amount"),
+        required=False,
+        default="-created_at",
+    )
+
+
+class PaymentHistoryQuerySerializer(serializers.Serializer):
+    page = serializers.IntegerField(required=False, min_value=1)
+    page_size = serializers.IntegerField(required=False, min_value=1, max_value=100)
+    ordering = serializers.ChoiceField(
+        choices=("paid_at", "-paid_at", "amount", "-amount"),
+        required=False,
+        default="-paid_at",
+    )
+
+
+class UnitChargeSerializer(serializers.ModelSerializer):
+    amount = MoneyField(read_only=True)
+    service_request_id = serializers.IntegerField(read_only=True)
+    period_label = serializers.CharField(
+        source="billing_period.label",
+        read_only=True,
+    )
+    period_status = serializers.CharField(
+        source="billing_period.status",
+        read_only=True,
+    )
+    unit_id = serializers.IntegerField(read_only=True)
+    unit_number = serializers.CharField(source="unit.unit_number", read_only=True)
+
+    class Meta:
+        model = UnitCharge
+        fields = (
+            "id",
+            "title",
+            "amount",
+            "payment_method",
+            "service_request_id",
+            "period_label",
+            "period_status",
+            "unit_id",
+            "unit_number",
+            "status",
+            "paid_at",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class ChargePaymentSerializer(serializers.ModelSerializer):
+    amount = MoneyField(read_only=True)
+    charge = UnitChargeSerializer(read_only=True)
+
+    class Meta:
+        model = ChargePayment
+        fields = (
+            "id",
+            "reference",
+            "provider",
+            "amount",
+            "paid_at",
+            "charge",
+        )
+        read_only_fields = fields
+
+
+class PaginatedPaymentHistorySerializer(serializers.Serializer):
+    count = serializers.IntegerField()
+    next = serializers.URLField(allow_null=True)
+    previous = serializers.URLField(allow_null=True)
+    results = ChargePaymentSerializer(many=True)

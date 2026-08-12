@@ -1,3 +1,5 @@
+import uuid
+
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
@@ -158,6 +160,37 @@ class UnitCharge(models.Model):
             models.UniqueConstraint(
                 fields=("unit", "service_cost"),
                 name="unique_unit_charge_per_service_cost",
+            ),
+        ]
+
+    @property
+    def service_request_id(self):
+        return self.service_cost.service_request_id
+
+
+class ChargePayment(models.Model):
+    charge = models.OneToOneField(
+        UnitCharge,
+        on_delete=models.PROTECT,
+        related_name="payment",
+    )
+    paid_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="charge_payments",
+        limit_choices_to={"role": "resident"},
+    )
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    provider = models.CharField(max_length=30, default="mock_gateway")
+    reference = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    paid_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ("-paid_at", "-id")
+        constraints = [
+            models.CheckConstraint(
+                check=Q(amount__gt=0),
+                name="charge_payment_amount_positive",
             ),
         ]
 
