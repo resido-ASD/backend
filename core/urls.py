@@ -35,6 +35,11 @@ urlpatterns = [
         include("apps.service_requests.api.urls"),
     ),
     path(
+        "api/reservations/",
+        include("apps.financials.api.urls"),
+        include("apps.reservations.api.urls"),
+    ),
+    path(
         "api/financial/",
         include("apps.financials.api.urls"),
     ),
