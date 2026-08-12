@@ -1,0 +1,52 @@
+stages:
+  - validate
+  - test
+  - security
+
+workflow:
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "staging"'
+    - when: never
+
+variables:
+  POSTGRES_DB: $DB_NAME
+  POSTGRES_USER: $DB_USER
+  POSTGRES_PASSWORD: $DB_PASSWORD
+
+default:
+  image: python:3.12-slim
+  interruptible: true
+
+cache:
+  paths:
+    - .cache/pip
+
+before_script:
+  - apt-get update
+  - apt-get install -y gcc libpq-dev
+  - pip install --upgrade pip
+  - pip install -r requirements.txt
+
+django-check:
+  stage: validate
+  script:
+    - python manage.py check
+
+migration-check:
+  stage: validate
+  script:
+    - python manage.py makemigrations --check --dry-run
+
+backend-tests:
+  stage: test
+  services:
+    - name: postgres:16-alpine
+      alias: postgres
+  script:
+    - coverage run manage.py test --verbosity=2
+    - coverage report
+
+security-check:
+  stage: security
+  script:
+    - pip-audit || true

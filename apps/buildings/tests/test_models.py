@@ -39,15 +39,14 @@ class BuildingModelTests(TestCase):
             building.full_clean()
 
     def test_building_requires_positive_counts(self):
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                Building.objects.create(
-                    name="Invalid Complex",
-                    address="Main Street",
-                    manager=self.manager,
-                    total_floors=0,
-                    total_units=0,
-                )
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Building.objects.create(
+                name="Invalid Complex",
+                address="Main Street",
+                manager=self.manager,
+                total_floors=0,
+                total_units=0,
+            )
 
     def test_unit_number_is_unique_per_building(self):
         building = Building.objects.create(
@@ -63,13 +62,12 @@ class BuildingModelTests(TestCase):
             floor_number=1,
         )
 
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                Unit.objects.create(
-                    building=building,
-                    unit_number="101",
-                    floor_number=1,
-                )
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Unit.objects.create(
+                building=building,
+                unit_number="101",
+                floor_number=1,
+            )
 
     def test_unit_requires_resident_role(self):
         building = Building.objects.create(
@@ -101,13 +99,12 @@ class BuildingModelTests(TestCase):
             total_units=20,
         )
 
-        with self.assertRaises(IntegrityError):
-            with transaction.atomic():
-                Unit.objects.create(
-                    building=building,
-                    unit_number="B1",
-                    floor_number=-1,
-                )
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Unit.objects.create(
+                building=building,
+                unit_number="B1",
+                floor_number=-1,
+            )
 
     def test_vacant_unit_cannot_have_residents(self):
         building = Building.objects.create(

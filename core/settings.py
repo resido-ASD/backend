@@ -10,10 +10,11 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.0/ref/settings/
 """
 
-from pathlib import Path
 from datetime import timedelta
+from pathlib import Path
 
 from decouple import config
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -98,7 +99,7 @@ DATABASES = {
         'NAME': config('DB_NAME'),
         'USER': config('DB_USER'),
         'PASSWORD': config('DB_PASSWORD'),
-        'HOST': config('DB_HOST', default='db'),
+        'HOST': config('DB_HOST', default='postgres'),
         'PORT': config('DB_PORT', default='5432'),
     }
 }
@@ -153,10 +154,21 @@ SPECTACULAR_SETTINGS = {
     "TITLE": "Residential Complex Management API",
     "DESCRIPTION": (
         "API documentation for authentication, users, buildings, "
-        "and service request management."
+        "service request management, and amenity reservations."
     ),
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "ActivityStatusEnum": [
+            ("active", "Active"),
+            ("inactive", "Inactive"),
+        ],
+        "ReservationStatusEnum": [
+            ("confirmed", "Confirmed"),
+            ("cancelled", "Cancelled"),
+            ("attended", "Attended"),
+        ],
+    },
 }
 
 # Internationalization

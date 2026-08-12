@@ -1,8 +1,8 @@
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from drf_spectacular.utils import OpenApiResponse, extend_schema
 
 from apps.accounts.permissions import IsManager
 from apps.service_requests.api.serializers.assignment import (
