@@ -1,0 +1,1235 @@
+openapi: 3.0.3
+info:
+  title: Residential Complex Management API
+  version: 1.0.0
+  description: API documentation for authentication, users, buildings, and service
+    request management.
+paths:
+  /api/auth/login/:
+    post:
+      operationId: auth_login
+      description: Authenticates a user and returns access and refresh tokens together
+        with basic user information.
+      summary: Login user
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Login'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Login'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+          description: ''
+        '400':
+          description: Request data is invalid.
+        '401':
+          description: Username or password is invalid.
+        '403':
+          description: The user account is inactive.
+  /api/auth/logout/:
+    post:
+      operationId: auth_logout
+      description: Logs out the authenticated user by blacklisting the supplied refresh
+        token.
+      summary: Logout user
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshToken'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RefreshToken'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RefreshToken'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: The user was logged out successfully.
+        '400':
+          description: The refresh token is invalid, expired, revoked, or does not
+            belong to the authenticated user.
+        '401':
+          description: Authentication credentials were not provided.
+  /api/auth/me/:
+    get:
+      operationId: auth_me
+      description: Returns basic profile information for the authenticated user.
+      summary: Get current user
+      tags:
+      - Authentication
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+          description: ''
+        '401':
+          description: Authentication credentials were not provided.
+  /api/auth/register/:
+    post:
+      operationId: auth_register
+      description: Creates a new resident, manager, or service worker account.
+      summary: Register user
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Register'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Register'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Register'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+          description: ''
+        '400':
+          description: Registration data is invalid.
+  /api/auth/token/refresh/:
+    post:
+      operationId: auth_token_refresh
+      description: Creates a new access token using a valid refresh token.
+      summary: Refresh access token
+      tags:
+      - Authentication
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshToken'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RefreshToken'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RefreshToken'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessTokenResponse'
+          description: ''
+        '400':
+          description: Request data is invalid.
+        '401':
+          description: The refresh token is invalid, expired, or revoked.
+  /api/auth/workers/:
+    get:
+      operationId: auth_workers_list
+      description: Returns active users with the service worker role.
+      summary: List service workers
+      tags:
+      - Authentication
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserSummary'
+          description: ''
+        '401':
+          description: Authentication credentials were not provided.
+  /api/financial/charges/:
+    get:
+      operationId: financial_resident_charge_list
+      description: Returns charges for every unit in which the authenticated resident
+        currently has an active residency.
+      summary: List resident unit charges
+      parameters:
+      - in: query
+        name: ordering
+        schema:
+          enum:
+          - created_at
+          - -created_at
+          - amount
+          - -amount
+          type: string
+          default: -created_at
+          minLength: 1
+        description: |-
+          * `created_at` - created_at
+          * `-created_at` - -created_at
+          * `amount` - amount
+          * `-amount` - -amount
+      - in: query
+        name: period_status
+        schema:
+          enum:
+          - current
+          - next
+          - closed
+          type: string
+          minLength: 1
+        description: |-
+          * `current` - Current
+          * `next` - Next
+          * `closed` - Closed
+      tags:
+      - Resident Finance
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UnitCharge'
+          description: ''
+        '401':
+          description: Authentication credentials are missing or invalid.
+        '403':
+          description: Only residents can access this endpoint.
+  /api/financial/charges/{charge_id}/pay/:
+    post:
+      operationId: financial_resident_charge_pay
+      summary: Pay a resident unit charge using the mock gateway
+      parameters:
+      - in: path
+        name: charge_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Resident Finance
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChargePayment'
+          description: ''
+        '401':
+          description: Authentication credentials are missing or invalid.
+        '403':
+          description: The charge does not belong to an active resident unit.
+        '404':
+          description: Charge not found.
+        '409':
+          description: Charge is already paid.
+  /api/financial/payment-history/:
+    get:
+      operationId: financial_resident_payment_history
+      summary: List resident payment history
+      parameters:
+      - in: query
+        name: ordering
+        schema:
+          enum:
+          - paid_at
+          - -paid_at
+          - amount
+          - -amount
+          type: string
+          default: -paid_at
+          minLength: 1
+        description: |-
+          * `paid_at` - paid_at
+          * `-paid_at` - -paid_at
+          * `amount` - amount
+          * `-amount` - -amount
+      - in: query
+        name: page
+        schema:
+          type: integer
+          minimum: 1
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+      tags:
+      - Resident Finance
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPaymentHistory'
+          description: ''
+        '401':
+          description: Authentication credentials are missing or invalid.
+        '403':
+          description: Only residents can access this endpoint.
+  /api/financial/service-requests/{service_request_id}/settle/:
+    post:
+      operationId: financial_settlement_create
+      description: Creates next-period unit charges or atomically debits the building
+        wallet.
+      summary: Settle a completed service request
+      parameters:
+      - in: path
+        name: service_request_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Financial Management
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettlementInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SettlementInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SettlementInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceCost'
+          description: ''
+        '400':
+          description: The service request cannot be settled with the supplied data.
+        '401':
+          description: Authentication credentials are missing or invalid.
+        '403':
+          description: The manager does not manage the request building.
+        '404':
+          description: The service request does not exist.
+        '409':
+          description: The service request has already been settled.
+  /api/financial/service-requests/{service_request_id}/settlement-preview/:
+    post:
+      operationId: financial_settlement_preview
+      description: Calculates next-period unit charges or the resulting wallet balance
+        without writing financial records.
+      summary: Preview service cost settlement
+      parameters:
+      - in: path
+        name: service_request_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Financial Management
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettlementInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SettlementInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SettlementInput'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettlementPreview'
+          description: ''
+        '400':
+          description: The service request cannot be settled with the supplied data.
+        '401':
+          description: Authentication credentials are missing or invalid.
+        '403':
+          description: The manager does not manage the request building.
+        '404':
+          description: The service request does not exist.
+        '409':
+          description: The service request has already been settled.
+  /api/financial/statements/:
+    get:
+      operationId: financial_resident_statement_list
+      summary: List current and next resident statements
+      parameters:
+      - in: query
+        name: ordering
+        schema:
+          enum:
+          - created_at
+          - -created_at
+          - amount
+          - -amount
+          type: string
+          default: -created_at
+          minLength: 1
+        description: |-
+          * `created_at` - created_at
+          * `-created_at` - -created_at
+          * `amount` - amount
+          * `-amount` - -amount
+      - in: query
+        name: period_status
+        schema:
+          enum:
+          - current
+          - next
+          - closed
+          type: string
+          minLength: 1
+        description: |-
+          * `current` - Current
+          * `next` - Next
+          * `closed` - Closed
+      tags:
+      - Resident Finance
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UnitCharge'
+          description: ''
+        '401':
+          description: Authentication credentials are missing or invalid.
+        '403':
+          description: Only residents can access this endpoint.
+  /api/service-requests/:
+    get:
+      operationId: service_request_list
+      description: Returns the authenticated resident's own requests or the requests
+        belonging to buildings managed by the authenticated manager.
+      summary: List service requests
+      tags:
+      - Service Requests
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ServiceRequestList'
+          description: ''
+        '401':
+          description: Authentication credentials were not provided or are invalid.
+        '403':
+          description: Only residents and managers can access this endpoint.
+    post:
+      operationId: service_request_create
+      description: Creates a new service request for the authenticated resident. The
+        resident and initial status are assigned automatically.
+      summary: Create service request
+      tags:
+      - Service Requests
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateServiceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CreateServiceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateServiceRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestDetail'
+          description: ''
+        '400':
+          description: Request data, building, or unit is invalid.
+        '401':
+          description: Authentication credentials were not provided or are invalid.
+        '403':
+          description: Only residents can create service requests.
+  /api/service-requests/{service_request_id}/assign/:
+    patch:
+      operationId: service_request_assign
+      description: Assigns a service request to an active service worker. Only the
+        manager of the related building can perform this operation.
+      summary: Assign service request
+      parameters:
+      - in: path
+        name: service_request_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Service Requests
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAssignServiceRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedAssignServiceRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedAssignServiceRequest'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestDetail'
+          description: ''
+        '400':
+          description: Request data is invalid or the selected user is not an active
+            service worker.
+        '401':
+          description: Authentication credentials were not provided or are invalid.
+        '403':
+          description: The authenticated user is not a manager or cannot manage this
+            service request.
+        '404':
+          description: The service request does not exist.
+  /api/service-requests/{service_request_id}/status/:
+    patch:
+      operationId: service_request_status_update
+      description: Updates the status of a service request. Managers may update requests
+        belonging to their building, while service workers may update only requests
+        assigned to them.
+      summary: Update service request status
+      parameters:
+      - in: path
+        name: service_request_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Service Requests
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateServiceRequestStatus'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateServiceRequestStatus'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUpdateServiceRequestStatus'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceRequestDetail'
+          description: ''
+        '400':
+          description: Request data is invalid or the requested status transition
+            is not allowed.
+        '401':
+          description: Authentication credentials were not provided or are invalid.
+        '403':
+          description: The authenticated user cannot update this request.
+        '404':
+          description: The service request does not exist.
+  /api/service-requests/workers/{worker_id}/tasks/:
+    get:
+      operationId: service_requests_worker_tasks_list
+      description: Returns service requests assigned to the specified worker. Managers
+        can view any worker's tasks; service workers can only view their own.
+      summary: List worker tasks
+      parameters:
+      - in: path
+        name: worker_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Service Requests
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkerTask'
+          description: ''
+        '401':
+          description: Authentication credentials were not provided.
+        '403':
+          description: The user cannot view these worker tasks.
+        '404':
+          description: The worker was not found.
+components:
+  schemas:
+    AccessTokenResponse:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+      required:
+      - access
+    BuildingSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        name:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - name
+    ChargePayment:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        reference:
+          type: string
+          format: uuid
+          readOnly: true
+        provider:
+          type: string
+          readOnly: true
+        amount:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          readOnly: true
+        paid_at:
+          type: string
+          format: date-time
+          readOnly: true
+        charge:
+          allOf:
+          - $ref: '#/components/schemas/UnitCharge'
+          readOnly: true
+      required:
+      - amount
+      - charge
+      - id
+      - paid_at
+      - provider
+      - reference
+    CreateServiceRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        building_id:
+          type: integer
+          minimum: 1
+        unit_id:
+          type: integer
+          minimum: 1
+          nullable: true
+      required:
+      - building_id
+      - description
+      - title
+    Login:
+      type: object
+      properties:
+        username:
+          type: string
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - password
+      - username
+    LoginResponse:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+          readOnly: true
+        user:
+          allOf:
+          - $ref: '#/components/schemas/UserSummary'
+          readOnly: true
+      required:
+      - access
+      - refresh
+      - user
+    PaginatedPaymentHistory:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChargePayment'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    PatchedAssignServiceRequest:
+      type: object
+      properties:
+        worker_id:
+          type: integer
+          minimum: 1
+    PatchedUpdateServiceRequestStatus:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/UpdateServiceRequestStatusStatusEnum'
+    PaymentMethodEnum:
+      enum:
+      - split_equally
+      - requester_charge
+      - building_wallet
+      type: string
+      description: |-
+        * `split_equally` - Split equally among units
+        * `requester_charge` - Charge requesting unit
+        * `building_wallet` - Building wallet
+    RefreshToken:
+      type: object
+      properties:
+        refresh:
+          type: string
+          writeOnly: true
+      required:
+      - refresh
+    Register:
+      type: object
+      properties:
+        first_name:
+          type: string
+          maxLength: 150
+        last_name:
+          type: string
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        username:
+          type: string
+          maxLength: 150
+        role:
+          type: string
+          maxLength: 30
+        password:
+          type: string
+          writeOnly: true
+        password_confirm:
+          type: string
+          writeOnly: true
+      required:
+      - email
+      - first_name
+      - last_name
+      - password
+      - password_confirm
+      - role
+      - username
+    ServiceCost:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        service_request_id:
+          type: integer
+          readOnly: true
+        amount:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          readOnly: true
+        payment_method:
+          allOf:
+          - $ref: '#/components/schemas/PaymentMethodEnum'
+          readOnly: true
+        billing_period_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        settled_by_id:
+          type: integer
+          readOnly: true
+        settled_at:
+          type: string
+          format: date-time
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount
+      - billing_period_id
+      - created_at
+      - id
+      - payment_method
+      - service_request_id
+      - settled_at
+      - settled_by_id
+    ServiceRequestDetail:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        resident_id:
+          type: integer
+          readOnly: true
+        building_id:
+          type: integer
+          readOnly: true
+        unit_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        assigned_worker_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        assigned_by_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        status:
+          type: string
+          readOnly: true
+        assigned_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - assigned_at
+      - assigned_by_id
+      - assigned_worker_id
+      - building_id
+      - completed_at
+      - created_at
+      - description
+      - id
+      - resident_id
+      - status
+      - title
+      - unit_id
+      - updated_at
+    ServiceRequestList:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        description:
+          type: string
+          readOnly: true
+        status:
+          type: string
+          readOnly: true
+        resident:
+          allOf:
+          - $ref: '#/components/schemas/UserSummary'
+          readOnly: true
+        assigned_worker:
+          allOf:
+          - $ref: '#/components/schemas/UserSummary'
+          readOnly: true
+          nullable: true
+        building_id:
+          type: integer
+          readOnly: true
+        unit_id:
+          type: integer
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - assigned_worker
+      - building_id
+      - created_at
+      - description
+      - id
+      - resident
+      - status
+      - title
+      - unit_id
+      - updated_at
+    SettlementInput:
+      type: object
+      properties:
+        amount:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: 0.01
+          exclusiveMaximum: true
+        payment_method:
+          $ref: '#/components/schemas/PaymentMethodEnum'
+      required:
+      - amount
+      - payment_method
+    SettlementPreview:
+      type: object
+      properties:
+        service_request_id:
+          type: integer
+        amount:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+        payment_method:
+          type: string
+        billing_period_id:
+          type: integer
+          nullable: true
+        billing_period_label:
+          type: string
+          nullable: true
+        allocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnitAllocation'
+        wallet_balance:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+        wallet_balance_after:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+        can_settle:
+          type: boolean
+      required:
+      - allocations
+      - amount
+      - billing_period_id
+      - billing_period_label
+      - can_settle
+      - payment_method
+      - service_request_id
+      - wallet_balance
+      - wallet_balance_after
+    UnitAllocation:
+      type: object
+      properties:
+        unit_id:
+          type: integer
+        unit_number:
+          type: string
+        amount:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+      required:
+      - amount
+      - unit_id
+      - unit_number
+    UnitCharge:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        title:
+          type: string
+          readOnly: true
+        amount:
+          type: number
+          format: double
+          maximum: 1000000000000
+          minimum: -1000000000000
+          exclusiveMaximum: true
+          exclusiveMinimum: true
+          readOnly: true
+        payment_method:
+          allOf:
+          - $ref: '#/components/schemas/PaymentMethodEnum'
+          readOnly: true
+        service_request_id:
+          type: integer
+          readOnly: true
+        period_label:
+          type: string
+          readOnly: true
+        period_status:
+          type: string
+          readOnly: true
+        unit_id:
+          type: integer
+          readOnly: true
+        unit_number:
+          type: string
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/UnitChargeStatusEnum'
+          readOnly: true
+        paid_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - amount
+      - created_at
+      - id
+      - paid_at
+      - payment_method
+      - period_label
+      - period_status
+      - service_request_id
+      - status
+      - title
+      - unit_id
+      - unit_number
+    UnitChargeStatusEnum:
+      enum:
+      - unpaid
+      - paid
+      type: string
+      description: |-
+        * `unpaid` - Unpaid
+        * `paid` - Paid
+    UnitSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        unit_number:
+          type: string
+          readOnly: true
+      required:
+      - id
+      - unit_number
+    UpdateServiceRequestStatusStatusEnum:
+      enum:
+      - in_progress
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `in_progress` - in_progress
+        * `completed` - completed
+        * `cancelled` - cancelled
+    UserSummary:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        first_name:
+          type: string
+          readOnly: true
+        last_name:
+          type: string
+          readOnly: true
+        email:
+          type: string
+          format: email
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+        role:
+          type: string
+          readOnly: true
+      required:
+      - email
+      - first_name
+      - id
+      - last_name
+      - role
+      - username
+    WorkerTask:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        title:
+          type: string
+          maxLength: 150
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/WorkerTaskStatusEnum'
+        building:
+          allOf:
+          - $ref: '#/components/schemas/BuildingSummary'
+          readOnly: true
+        unit:
+          allOf:
+          - $ref: '#/components/schemas/UnitSummary'
+          readOnly: true
+          nullable: true
+        resident:
+          allOf:
+          - $ref: '#/components/schemas/UserSummary'
+          readOnly: true
+        assigned_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - building
+      - created_at
+      - description
+      - id
+      - resident
+      - title
+      - unit
+      - updated_at
+    WorkerTaskStatusEnum:
+      enum:
+      - pending
+      - assigned
+      - in_progress
+      - completed
+      - cancelled
+      type: string
+      description: |-
+        * `pending` - Pending
+        * `assigned` - Assigned
+        * `in_progress` - In Progress
+        * `completed` - Completed
+        * `cancelled` - Cancelled
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

@@ -94,6 +94,13 @@ class FinancialAllocationTests(TestCase):
             ends_on=date(2026, 8, 31),
             status=BillingPeriod.Status.NEXT,
         )
+        self.current_billing_period = BillingPeriod.objects.create(
+            building=self.building,
+            label="July 2026",
+            starts_on=date(2026, 7, 1),
+            ends_on=date(2026, 7, 31),
+            status=BillingPeriod.Status.CURRENT,
+        )
         self.request = ServiceRequest.objects.create(
             title="Plumbing repair",
             description="The work is complete.",
@@ -132,6 +139,11 @@ class FinancialAllocationTests(TestCase):
         self.assertFalse(
             UnitCharge.objects.exclude(billing_period=self.billing_period).exists()
         )
+        self.assertFalse(
+            UnitCharge.objects.filter(
+                billing_period=self.current_billing_period
+            ).exists()
+        )
         self.assertEqual(
             sum(UnitCharge.objects.values_list("amount", flat=True)),
             Decimal("100.00"),
@@ -147,6 +159,7 @@ class FinancialAllocationTests(TestCase):
         charge = UnitCharge.objects.get()
         self.assertEqual(charge.unit, self.units[0])
         self.assertEqual(charge.amount, Decimal("75.00"))
+        self.assertEqual(charge.billing_period, self.billing_period)
 
     def test_requesting_unit_method_rejects_common_area_request(self):
         self.request.unit = None
@@ -225,8 +238,7 @@ class FinancialAllocationTests(TestCase):
             )
 
     def test_unit_charge_methods_require_a_next_period(self):
-        self.billing_period.status = BillingPeriod.Status.CURRENT
-        self.billing_period.save(update_fields=("status",))
+        self.billing_period.delete()
         with self.assertRaises(NextBillingPeriodNotFoundError):
             settle_service_cost(
                 service_request_id=self.request.id,

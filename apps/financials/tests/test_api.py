@@ -121,6 +121,20 @@ class SettlementAPITests(APITestCase):
             self.preview_url, self.payload(), format="json"
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            set(response.data),
+            {
+                "service_request_id",
+                "amount",
+                "payment_method",
+                "billing_period_id",
+                "billing_period_label",
+                "allocations",
+                "wallet_balance",
+                "wallet_balance_after",
+                "can_settle",
+            },
+        )
         self.assertEqual(response.data["billing_period_id"], self.next_period.id)
         self.assertEqual(
             [item["amount"] for item in response.data["allocations"]],
@@ -210,6 +224,7 @@ class SettlementAPITests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(ServiceCost.objects.exists())
+        self.assertFalse(UnitCharge.objects.exists())
 
     def test_invalid_payload_is_rejected(self):
         self.client.force_authenticate(self.manager)
