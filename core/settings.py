@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.buildings",
     "apps.service_requests",
+    "apps.financials",
 
     # Third-party apps
     "rest_framework",
