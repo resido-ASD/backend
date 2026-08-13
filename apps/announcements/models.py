@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.db.models import Q
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.buildings.models import Building, UnitResident
@@ -9,7 +9,6 @@ from apps.buildings.models import Building, UnitResident
 
 class Announcement(models.Model):
     class Status(models.TextChoices):
-        DRAFT = "draft", "Draft"
         PUBLISHED = "published", "Published"
         ARCHIVED = "archived", "Archived"
 
@@ -29,9 +28,9 @@ class Announcement(models.Model):
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
-        default=Status.DRAFT,
+        default=Status.PUBLISHED,
     )
-    published_at = models.DateTimeField(null=True, blank=True)
+    published_at = models.DateTimeField(default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -45,18 +44,6 @@ class Announcement(models.Model):
             models.Index(
                 fields=("author", "created_at"),
                 name="announce_author_created_idx",
-            ),
-        ]
-        constraints = [
-            models.CheckConstraint(
-                check=(
-                    Q(status="draft", published_at__isnull=True)
-                    | Q(
-                        status__in=("published", "archived"),
-                        published_at__isnull=False,
-                    )
-                ),
-                name="announcement_pub_time_valid",
             ),
         ]
 
@@ -79,17 +66,9 @@ class Announcement(models.Model):
                 "The announcement author must manage its building."
             )
 
-        if self.status == self.Status.DRAFT and self.published_at:
+        if not self.published_at:
             errors["published_at"] = _(
-                "Draft announcements cannot have a publication time."
-            )
-
-        if (
-            self.status in {self.Status.PUBLISHED, self.Status.ARCHIVED}
-            and not self.published_at
-        ):
-            errors["published_at"] = _(
-                "Published and archived announcements need a publication time."
+                "Announcements need a publication time."
             )
 
         if errors:
