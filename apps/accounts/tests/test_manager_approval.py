@@ -1,0 +1,273 @@
+from types import SimpleNamespace
+
+from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.test import RequestFactory, TestCase
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from apps.accounts.admin import CustomUserAdmin
+from apps.accounts.permissions import (
+    IsManager,
+    IsManagerOrServiceWorker,
+    IsResidentOrManager,
+)
+
+
+class ManagerApprovalModelTests(TestCase):
+    def setUp(self):
+        self.User = get_user_model()
+
+    def create_user(self, *, username, role):
+        return self.User.objects.create_user(
+            username=username,
+            email=f"{username}@example.com",
+            first_name="Test",
+            last_name="User",
+            role=role,
+            password="S3cure!Pass2026",
+        )
+
+    def test_new_manager_starts_pending(self):
+        manager = self.create_user(username="manager", role=self.User.Role.MANAGER)
+
+        self.assertEqual(
+            manager.manager_approval_status,
+            self.User.ManagerApprovalStatus.PENDING,
+        )
+        self.assertIsNone(manager.manager_reviewed_at)
+
+    def test_resident_and_worker_have_no_approval_status(self):
+        resident = self.create_user(username="resident", role=self.User.Role.RESIDENT)
+        worker = self.create_user(
+            username="worker",
+            role=self.User.Role.SERVICE_WORKER,
+        )
+
+        self.assertIsNone(resident.manager_approval_status)
+        self.assertIsNone(worker.manager_approval_status)
+
+    def test_approving_and_returning_to_pending_manage_review_time(self):
+        manager = self.create_user(username="manager", role=self.User.Role.MANAGER)
+
+        manager.manager_approval_status = self.User.ManagerApprovalStatus.APPROVED
+        manager.save()
+        self.assertIsNotNone(manager.manager_reviewed_at)
+
+        manager.manager_approval_status = self.User.ManagerApprovalStatus.PENDING
+        manager.save()
+        self.assertIsNone(manager.manager_reviewed_at)
+
+    def test_non_manager_cannot_keep_manager_approval_data(self):
+        manager = self.create_user(username="manager", role=self.User.Role.MANAGER)
+        manager.manager_approval_status = self.User.ManagerApprovalStatus.REJECTED
+        manager.manager_reviewed_at = timezone.now()
+        manager.role = self.User.Role.RESIDENT
+        manager.save()
+
+        self.assertIsNone(manager.manager_approval_status)
+        self.assertIsNone(manager.manager_reviewed_at)
+
+
+class ManagerApprovalPermissionTests(TestCase):
+    def setUp(self):
+        self.User = get_user_model()
+
+    @staticmethod
+    def has_permission(permission_class, user):
+        request = SimpleNamespace(user=user)
+        return permission_class().has_permission(request, None)
+
+    def test_only_approved_manager_passes_manager_permission(self):
+        pending = self.User.objects.create_user(
+            username="pending",
+            email="pending@example.com",
+            first_name="Pending",
+            last_name="Manager",
+            role=self.User.Role.MANAGER,
+            password="S3cure!Pass2026",
+        )
+        approved = self.User.objects.create_user(
+            username="approved",
+            email="approved@example.com",
+            first_name="Approved",
+            last_name="Manager",
+            role=self.User.Role.MANAGER,
+            manager_approval_status=self.User.ManagerApprovalStatus.APPROVED,
+            password="S3cure!Pass2026",
+        )
+
+        rejected = self.User.objects.create_user(
+            username="rejected",
+            email="rejected@example.com",
+            first_name="Rejected",
+            last_name="Manager",
+            role=self.User.Role.MANAGER,
+            manager_approval_status=self.User.ManagerApprovalStatus.REJECTED,
+            password="S3cure!Pass2026",
+        )
+
+        self.assertFalse(self.has_permission(IsManager, pending))
+        self.assertFalse(self.has_permission(IsManager, rejected))
+        self.assertTrue(self.has_permission(IsManager, approved))
+
+    def test_combined_permissions_also_reject_unapproved_managers(self):
+        manager = self.User.objects.create_user(
+            username="pending",
+            email="pending@example.com",
+            first_name="Pending",
+            last_name="Manager",
+            role=self.User.Role.MANAGER,
+            password="S3cure!Pass2026",
+        )
+
+        self.assertFalse(self.has_permission(IsResidentOrManager, manager))
+        self.assertFalse(self.has_permission(IsManagerOrServiceWorker, manager))
+
+
+class ManagerApprovalAuthenticationTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_registered_manager_can_login_and_see_pending_status(self):
+        registration_response = self.client.post(
+            reverse("accounts:register"),
+            {
+                "username": "new_manager",
+                "email": "new-manager@example.com",
+                "first_name": "New",
+                "last_name": "Manager",
+                "role": "manager",
+                "password": "S3cure!Pass2026",
+                "password_confirm": "S3cure!Pass2026",
+            },
+            format="json",
+        )
+        login_response = self.client.post(
+            reverse("accounts:login"),
+            {
+                "username": "new_manager",
+                "password": "S3cure!Pass2026",
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            registration_response.status_code,
+            status.HTTP_201_CREATED,
+        )
+        self.assertEqual(
+            registration_response.data["manager_approval_status"],
+            "pending",
+        )
+        self.assertEqual(login_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            login_response.data["user"]["manager_approval_status"],
+            "pending",
+        )
+
+
+class ManagerApprovalAdminTests(TestCase):
+    def setUp(self):
+        self.User = get_user_model()
+        self.site = admin.AdminSite()
+        self.model_admin = CustomUserAdmin(self.User, self.site)
+        self.request = RequestFactory().post("/admin/accounts/user/")
+        self.request.user = self.User.objects.create_superuser(
+            username="admin",
+            email="admin@example.com",
+            first_name="System",
+            last_name="Admin",
+            role=self.User.Role.SERVICE_WORKER,
+            password="S3cure!Pass2026",
+        )
+        self.request._messages = _MessageCollector()
+
+    def test_admin_can_approve_manager(self):
+        manager = self.User.objects.create_user(
+            username="manager",
+            email="manager@example.com",
+            first_name="Building",
+            last_name="Manager",
+            role=self.User.Role.MANAGER,
+            password="S3cure!Pass2026",
+        )
+
+        self.model_admin.approve_managers(
+            self.request,
+            self.User.objects.filter(pk=manager.pk),
+        )
+        manager.refresh_from_db()
+
+        self.assertEqual(
+            manager.manager_approval_status,
+            self.User.ManagerApprovalStatus.APPROVED,
+        )
+        self.assertIsNotNone(manager.manager_reviewed_at)
+
+    def test_admin_action_does_not_approve_non_manager(self):
+        resident = self.User.objects.create_user(
+            username="resident",
+            email="resident@example.com",
+            first_name="Building",
+            last_name="Resident",
+            role=self.User.Role.RESIDENT,
+            password="S3cure!Pass2026",
+        )
+
+        self.model_admin.approve_managers(
+            self.request,
+            self.User.objects.filter(pk=resident.pk),
+        )
+        resident.refresh_from_db()
+
+        self.assertIsNone(resident.manager_approval_status)
+
+    def test_admin_can_reject_manager(self):
+        manager = self.User.objects.create_user(
+            username="rejected_manager",
+            email="rejected-manager@example.com",
+            first_name="Rejected",
+            last_name="Manager",
+            role=self.User.Role.MANAGER,
+            password="S3cure!Pass2026",
+        )
+
+        self.model_admin.reject_managers(
+            self.request,
+            self.User.objects.filter(pk=manager.pk),
+        )
+        manager.refresh_from_db()
+
+        self.assertEqual(
+            manager.manager_approval_status,
+            self.User.ManagerApprovalStatus.REJECTED,
+        )
+        self.assertIsNotNone(manager.manager_reviewed_at)
+
+    def test_admin_can_deactivate_regular_user_but_not_superuser(self):
+        resident = self.User.objects.create_user(
+            username="suspicious_resident",
+            email="suspicious-resident@example.com",
+            first_name="Suspicious",
+            last_name="Resident",
+            role=self.User.Role.RESIDENT,
+            password="S3cure!Pass2026",
+        )
+
+        self.model_admin.deactivate_users(
+            self.request,
+            self.User.objects.filter(pk__in=(resident.pk, self.request.user.pk)),
+        )
+        resident.refresh_from_db()
+        self.request.user.refresh_from_db()
+
+        self.assertFalse(resident.is_active)
+        self.assertTrue(self.request.user.is_active)
+
+
+class _MessageCollector:
+    def add(self, level, message, extra_tags=""):
+        pass
