@@ -7,7 +7,7 @@ class BuildingNotFoundError(AnnouncementError):
 
 
 class AnnouncementNotFoundError(AnnouncementError):
-    """Raised when a manager cannot access an announcement."""
+    """Raised when a user cannot access an announcement."""
 
 
 class AnnouncementAccessDeniedError(AnnouncementError):
