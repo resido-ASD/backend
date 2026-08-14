@@ -4,8 +4,9 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsManager, IsResident
+from apps.accounts.permissions import IsManager, IsResident, IsResidentOrManager
 from apps.financials.api.serializers import (
+    BuildingWalletSerializer,
     ChargePaymentSerializer,
     ChargeQuerySerializer,
     PaginatedPaymentHistorySerializer,
@@ -33,6 +34,7 @@ from apps.financials.selectors.charges import (
     list_resident_payment_history,
     list_resident_statements,
 )
+from apps.financials.selectors.wallet import list_wallet_balances_for_user
 from apps.financials.services import (
     pay_unit_charge,
     preview_service_cost,
@@ -286,3 +288,30 @@ class ResidentChargePaymentAPIView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
         return Response(ChargePaymentSerializer(payment).data)
+
+
+class BuildingWalletListAPIView(APIView):
+    permission_classes = (IsResidentOrManager,)
+
+    @extend_schema(
+        operation_id="financial_building_wallet_list",
+        summary="List building wallet balances",
+        description=(
+            "Managers see wallets for every building they manage. "
+            "Residents see the wallet balance for buildings where they "
+            "currently have an active residency."
+        ),
+        tags=["Financial Management", "Resident Finance"],
+        responses={
+            status.HTTP_200_OK: BuildingWalletSerializer(many=True),
+            status.HTTP_401_UNAUTHORIZED: OpenApiResponse(
+                description="Authentication credentials are missing or invalid."
+            ),
+            status.HTTP_403_FORBIDDEN: OpenApiResponse(
+                description="Only managers and residents can access this endpoint."
+            ),
+        },
+    )
+    def get(self, request):
+        wallets = list_wallet_balances_for_user(user=request.user)
+        return Response(BuildingWalletSerializer(wallets, many=True).data)

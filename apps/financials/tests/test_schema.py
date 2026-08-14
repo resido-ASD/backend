@@ -10,6 +10,7 @@ class FinancialOpenAPITests(TestCase):
         schema = SchemaGenerator().get_schema(request=None, public=True)
         paths = schema["paths"]
         expected_paths = {
+            "/api/financial/wallet/",
             "/api/financial/charges/",
             "/api/financial/charges/{charge_id}/pay/",
             "/api/financial/statements/",

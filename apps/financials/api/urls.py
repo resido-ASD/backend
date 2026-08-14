@@ -1,6 +1,7 @@
 from django.urls import path
 
 from apps.financials.api.views import (
+    BuildingWalletListAPIView,
     ResidentChargeListAPIView,
     ResidentChargePaymentAPIView,
     ResidentPaymentHistoryAPIView,
@@ -13,6 +14,7 @@ from apps.financials.api.views import (
 app_name = "financials"
 
 urlpatterns = [
+    path("wallet/", BuildingWalletListAPIView.as_view(), name="building-wallet-list"),
     path("charges/", ResidentChargeListAPIView.as_view(), name="resident-charge-list"),
     path("charges/<int:charge_id>/pay/", ResidentChargePaymentAPIView.as_view(), name="resident-charge-pay"),
     path("statements/", ResidentStatementListAPIView.as_view(), name="resident-statement-list"),

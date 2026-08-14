@@ -12,10 +12,19 @@ from apps.service_requests.api.views.status_update import (
 from apps.service_requests.api.views.worker_tasks import (
     WorkerTaskListAPIView,
 )
+from apps.service_requests.api.views.work_report import (
+    ManagerWorkReportListAPIView,
+    WorkReportAPIView,
+)
 
 app_name = "service_requests"
 
 urlpatterns = [
+    path(
+        "work-reports/",
+        ManagerWorkReportListAPIView.as_view(),
+        name="work-report-list",
+    ),
     path(
         "",
         ServiceRequestCollectionAPIView.as_view(),
@@ -30,6 +39,11 @@ urlpatterns = [
         "<int:service_request_id>/status/",
         UpdateServiceRequestStatusAPIView.as_view(),
         name="status-update",
+    ),
+    path(
+        "<int:service_request_id>/work-report/",
+        WorkReportAPIView.as_view(),
+        name="work-report",
     ),
     path(
         "workers/<int:worker_id>/tasks/",

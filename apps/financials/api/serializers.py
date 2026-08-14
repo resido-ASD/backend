@@ -139,3 +139,9 @@ class PaginatedPaymentHistorySerializer(serializers.Serializer):
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)
     results = ChargePaymentSerializer(many=True)
+
+
+class BuildingWalletSerializer(serializers.Serializer):
+    building_id = serializers.IntegerField()
+    building_name = serializers.CharField()
+    balance = MoneyField()
