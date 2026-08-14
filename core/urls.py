@@ -43,6 +43,9 @@ urlpatterns = [
         include("apps.announcements.api.urls"),
     ),
 
+        "api/financial/",
+        include("apps.financials.api.urls"),
+    ),
     # OpenAPI schema
     path(
         "api/schema/",

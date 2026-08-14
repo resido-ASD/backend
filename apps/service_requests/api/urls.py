@@ -13,7 +13,6 @@ from apps.service_requests.api.views.worker_tasks import (
     WorkerTaskListAPIView,
 )
 
-
 app_name = "service_requests"
 
 urlpatterns = [
