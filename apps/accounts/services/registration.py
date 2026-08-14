@@ -15,11 +15,16 @@ def register_user(
 ) -> AbstractBaseUser:
     User = get_user_model()
 
+    manager_approval_status = None
+    if role == User.Role.MANAGER:
+        manager_approval_status = User.ManagerApprovalStatus.PENDING
+
     return User.objects.create_user(
         first_name=first_name,
         last_name=last_name,
         email=email,
         username=username,
         role=role,
+        manager_approval_status=manager_approval_status,
         password=password,
     )
