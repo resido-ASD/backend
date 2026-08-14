@@ -1156,11 +1156,20 @@ components:
         role:
           type: string
           readOnly: true
+        manager_approval_status:
+          type: string
+          enum:
+          - approved
+          - pending
+          - rejected
+          nullable: true
+          readOnly: true
       required:
       - email
       - first_name
       - id
       - last_name
+      - manager_approval_status
       - role
       - username
     WorkerTask:
