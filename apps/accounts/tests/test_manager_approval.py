@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from django.contrib import admin
+from django.contrib.admin.models import CHANGE, LogEntry
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
@@ -206,6 +207,14 @@ class ManagerApprovalAdminTests(TestCase):
             self.User.ManagerApprovalStatus.APPROVED,
         )
         self.assertIsNotNone(manager.manager_reviewed_at)
+        self.assertTrue(
+            LogEntry.objects.filter(
+                user=self.request.user,
+                object_id=str(manager.pk),
+                action_flag=CHANGE,
+                change_message="Manager approved through admin action.",
+            ).exists()
+        )
 
     def test_admin_action_does_not_approve_non_manager(self):
         resident = self.User.objects.create_user(
@@ -224,6 +233,9 @@ class ManagerApprovalAdminTests(TestCase):
         resident.refresh_from_db()
 
         self.assertIsNone(resident.manager_approval_status)
+        self.assertFalse(
+            LogEntry.objects.filter(object_id=str(resident.pk)).exists()
+        )
 
     def test_admin_can_reject_manager(self):
         manager = self.User.objects.create_user(
@@ -246,6 +258,12 @@ class ManagerApprovalAdminTests(TestCase):
             self.User.ManagerApprovalStatus.REJECTED,
         )
         self.assertIsNotNone(manager.manager_reviewed_at)
+        self.assertTrue(
+            LogEntry.objects.filter(
+                object_id=str(manager.pk),
+                change_message="Manager rejected through admin action.",
+            ).exists()
+        )
 
     def test_admin_can_deactivate_regular_user_but_not_superuser(self):
         resident = self.User.objects.create_user(
@@ -266,6 +284,43 @@ class ManagerApprovalAdminTests(TestCase):
 
         self.assertFalse(resident.is_active)
         self.assertTrue(self.request.user.is_active)
+        self.assertTrue(
+            LogEntry.objects.filter(
+                object_id=str(resident.pk),
+                change_message="User deactivated through admin action.",
+            ).exists()
+        )
+        self.assertFalse(
+            LogEntry.objects.filter(
+                object_id=str(self.request.user.pk),
+                change_message="User deactivated through admin action.",
+            ).exists()
+        )
+
+    def test_admin_can_reactivate_user_and_logs_the_action(self):
+        resident = self.User.objects.create_user(
+            username="inactive_resident",
+            email="inactive-resident@example.com",
+            first_name="Inactive",
+            last_name="Resident",
+            role=self.User.Role.RESIDENT,
+            is_active=False,
+            password="S3cure!Pass2026",
+        )
+
+        self.model_admin.activate_users(
+            self.request,
+            self.User.objects.filter(pk=resident.pk),
+        )
+        resident.refresh_from_db()
+
+        self.assertTrue(resident.is_active)
+        self.assertTrue(
+            LogEntry.objects.filter(
+                object_id=str(resident.pk),
+                change_message="User activated through admin action.",
+            ).exists()
+        )
 
 
 class _MessageCollector:
