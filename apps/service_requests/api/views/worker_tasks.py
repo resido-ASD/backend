@@ -1,10 +1,10 @@
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.permissions import IsManagerOrServiceWorker
 from apps.service_requests.api.serializers.service_request import (
     WorkerTaskSerializer,
 )
@@ -12,7 +12,7 @@ from apps.service_requests.services.worker_tasks import list_worker_tasks
 
 
 class WorkerTaskListAPIView(APIView):
-    permission_classes = (IsAuthenticated,)
+    permission_classes = (IsManagerOrServiceWorker,)
 
     @extend_schema(
         operation_id="service_requests_worker_tasks_list",

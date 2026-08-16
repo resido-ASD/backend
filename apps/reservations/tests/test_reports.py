@@ -23,6 +23,7 @@ class ManagerReservationReportTests(TestCase):
             first_name="Report",
             last_name="Manager",
             role="manager",
+            manager_approval_status=User.ManagerApprovalStatus.APPROVED,
             password="S3cure!Pass2026",
         )
         self.other_manager = User.objects.create_user(
@@ -31,6 +32,7 @@ class ManagerReservationReportTests(TestCase):
             first_name="Other",
             last_name="Manager",
             role="manager",
+            manager_approval_status=User.ManagerApprovalStatus.APPROVED,
             password="S3cure!Pass2026",
         )
         self.resident = User.objects.create_user(
