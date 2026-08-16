@@ -28,9 +28,10 @@ class ManagerReservationReportAPIView(APIView):
         summary="Get managed building reservation report",
         description=(
             "Returns reservation statistics only for buildings managed by "
-            "the authenticated manager. Only ended sessions are included. "
-            "Utilization is calculated as reserved capacity-time divided by "
-            "available capacity-time."
+            "the authenticated manager. Reservation details include both "
+            "past and future sessions. Utilization is calculated only from "
+            "ended sessions as reserved capacity-time divided by available "
+            "capacity-time."
         ),
         tags=["Reservation reports"],
         responses={
