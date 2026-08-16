@@ -22,7 +22,10 @@ class CurrentUserAPIView(APIView):
         responses={
             status.HTTP_200_OK: UserSummarySerializer,
             status.HTTP_401_UNAUTHORIZED: OpenApiResponse(
-                description="Authentication credentials were not provided.",
+                description=(
+                    "Authentication credentials were not provided, are "
+                    "invalid, or belong to an inactive account."
+                ),
             ),
         },
     )

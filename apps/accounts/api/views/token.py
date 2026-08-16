@@ -9,7 +9,10 @@ from apps.accounts.api.serializers.token import (
     AccessTokenResponseSerializer,
     RefreshTokenSerializer,
 )
-from apps.accounts.exceptions import InvalidRefreshTokenError
+from apps.accounts.exceptions import (
+    InactiveAccountError,
+    InvalidRefreshTokenError,
+)
 from apps.accounts.services.authentication import (
     refresh_access_token,
     revoke_refresh_token,
@@ -39,6 +42,9 @@ class RefreshTokenAPIView(APIView):
                     "The refresh token is invalid, expired, or revoked."
                 ),
             ),
+            status.HTTP_403_FORBIDDEN: OpenApiResponse(
+                description="The user account is inactive.",
+            ),
         },
     )
     def post(self, request: Request) -> Response:
@@ -57,6 +63,11 @@ class RefreshTokenAPIView(APIView):
                     ),
                 },
                 status=status.HTTP_401_UNAUTHORIZED,
+            )
+        except InactiveAccountError:
+            return Response(
+                data={"detail": "This account is inactive."},
+                status=status.HTTP_403_FORBIDDEN,
             )
 
         output_serializer = AccessTokenResponseSerializer(
@@ -94,7 +105,10 @@ class LogoutAPIView(APIView):
                 ),
             ),
             status.HTTP_401_UNAUTHORIZED: OpenApiResponse(
-                description="Authentication credentials were not provided.",
+                description=(
+                    "Authentication credentials were not provided, are "
+                    "invalid, or belong to an inactive account."
+                ),
             ),
         },
     )
