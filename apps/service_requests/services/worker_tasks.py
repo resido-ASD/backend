@@ -25,7 +25,10 @@ def list_worker_tasks(
             raise PermissionDenied(
                 "You can only view your own assigned tasks."
             )
-    elif request_user.role != User.Role.MANAGER:
+    elif (
+        request_user.role != User.Role.MANAGER
+        or not request_user.is_approved_manager
+    ):
         raise PermissionDenied(
             "You do not have permission to view worker tasks."
         )

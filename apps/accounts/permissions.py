@@ -22,6 +22,12 @@ class IsResident(BaseRolePermission):
 class IsManager(BaseRolePermission):
     allowed_roles = frozenset({"manager"})
 
+    def has_permission(self, request, view) -> bool:
+        return bool(
+            super().has_permission(request, view)
+            and request.user.is_approved_manager
+        )
+
 
 class IsServiceWorker(BaseRolePermission):
     allowed_roles = frozenset({"service_worker"})
@@ -33,8 +39,27 @@ class IsResidentOrManager(BaseRolePermission):
         "manager",
     })
 
+    def has_permission(self, request, view) -> bool:
+        if not super().has_permission(request, view):
+            return False
+
+        return bool(
+            request.user.role != "manager"
+            or request.user.is_approved_manager
+        )
+
+
 class IsManagerOrServiceWorker(BaseRolePermission):
     allowed_roles = frozenset({
         "manager",
         "service_worker",
     })
+
+    def has_permission(self, request, view) -> bool:
+        if not super().has_permission(request, view):
+            return False
+
+        return bool(
+            request.user.role != "manager"
+            or request.user.is_approved_manager
+        )
