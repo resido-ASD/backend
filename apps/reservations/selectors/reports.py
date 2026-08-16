@@ -28,8 +28,7 @@ def get_reservation_report_for_manager(
         "-created_at",
     )
     report_sessions = (
-        AmenitySession.objects.filter(end_time__lte=generated_at)
-        .filter(
+        AmenitySession.objects.filter(
             Q(status=AmenitySession.Status.ACTIVE)
             | Q(reservations__isnull=False),
         )
@@ -66,16 +65,24 @@ def get_reservation_report_for_manager(
         reservation_details = []
         available_minutes = 0.0
         reserved_minutes = 0.0
+        ended_sessions_count = 0
 
         for session in amenity.report_sessions:
             session_minutes = _duration_minutes(
                 session.end_time - session.start_time,
             )
-            available_minutes += session_minutes * amenity.capacity
+            session_has_ended = session.end_time <= generated_at
+
+            if session_has_ended:
+                ended_sessions_count += 1
+                available_minutes += session_minutes * amenity.capacity
 
             for reservation in session.report_reservations:
                 status_counts[reservation.status] += 1
-                if reservation.status != Reservation.Status.CANCELLED:
+                if (
+                    session_has_ended
+                    and reservation.status != Reservation.Status.CANCELLED
+                ):
                     reserved_minutes += session_minutes
 
                 reservation_details.append(
@@ -101,7 +108,7 @@ def get_reservation_report_for_manager(
             "amenity_id": amenity.id,
             "amenity_name": amenity.name,
             "capacity": amenity.capacity,
-            "ended_sessions_count": len(amenity.report_sessions),
+            "ended_sessions_count": ended_sessions_count,
             "available_capacity_time_minutes": round(available_minutes, 2),
             "reserved_capacity_time_minutes": round(reserved_minutes, 2),
             "utilization_percentage": _percentage(
@@ -135,7 +142,7 @@ def get_reservation_report_for_manager(
 
         summary_counts.update(status_counts)
         summary_counts["amenities"] += 1
-        summary_counts["sessions"] += len(amenity.report_sessions)
+        summary_counts["sessions"] += ended_sessions_count
         summary_available_minutes += available_minutes
         summary_reserved_minutes += reserved_minutes
 
