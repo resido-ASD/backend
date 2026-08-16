@@ -312,6 +312,58 @@ class ManagerApprovalAuthenticationTests(TestCase):
             status.HTTP_401_UNAUTHORIZED,
         )
 
+    def test_active_user_can_refresh_access_token(self):
+        user = self.create_user(username="active_for_refresh")
+        login_response = self.client.post(
+            reverse("accounts:login"),
+            {
+                "username": user.username,
+                "password": "S3cure!Pass2026",
+            },
+            format="json",
+        )
+
+        response = self.client.post(
+            reverse("accounts:token-refresh"),
+            {"refresh": login_response.data["refresh"]},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("access", response.data)
+
+
+class ManagerApprovalSchemaTests(TestCase):
+    def test_auth_schema_documents_approval_and_inactive_account_errors(self):
+        response = APIClient().get(
+            reverse("api-schema"),
+            HTTP_ACCEPT="application/vnd.oai.openapi+json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        schema = response.data
+        user_properties = schema["components"]["schemas"]["UserSummary"][
+            "properties"
+        ]
+
+        self.assertIn("manager_approval_status", user_properties)
+        self.assertIn(
+            "403",
+            schema["paths"]["/api/auth/token/refresh/"]["post"][
+                "responses"
+            ],
+        )
+        self.assertIn(
+            "403",
+            schema["paths"]["/api/auth/workers/"]["get"]["responses"],
+        )
+        self.assertIn(
+            "inactive",
+            schema["paths"]["/api/auth/me/"]["get"]["responses"]["401"][
+                "description"
+            ].lower(),
+        )
+
 
 class ManagerApprovalAdminTests(TestCase):
     def setUp(self):
@@ -328,6 +380,23 @@ class ManagerApprovalAdminTests(TestCase):
             password="S3cure!Pass2026",
         )
         self.request._messages = _MessageCollector()
+
+    def test_admin_list_and_actions_expose_required_user_management_fields(self):
+        self.assertIn("role", self.model_admin.list_display)
+        self.assertIn("is_active", self.model_admin.list_display)
+        self.assertIn(
+            "manager_approval_status",
+            self.model_admin.list_display,
+        )
+        self.assertEqual(
+            set(self.model_admin.actions),
+            {
+                "approve_managers",
+                "reject_managers",
+                "activate_users",
+                "deactivate_users",
+            },
+        )
 
     def test_admin_can_approve_manager(self):
         manager = self.User.objects.create_user(
@@ -406,6 +475,53 @@ class ManagerApprovalAdminTests(TestCase):
                 object_id=str(manager.pk),
                 change_message="Manager rejected through admin action.",
             ).exists()
+        )
+
+    def test_repeated_manager_action_does_not_change_time_or_duplicate_log(self):
+        manager = self.User.objects.create_user(
+            username="idempotent_manager",
+            email="idempotent-manager@example.com",
+            first_name="Idempotent",
+            last_name="Manager",
+            role=self.User.Role.MANAGER,
+            password="S3cure!Pass2026",
+        )
+        queryset = self.User.objects.filter(pk=manager.pk)
+
+        self.model_admin.approve_managers(self.request, queryset)
+        manager.refresh_from_db()
+        first_reviewed_at = manager.manager_reviewed_at
+        self.model_admin.approve_managers(self.request, queryset)
+        manager.refresh_from_db()
+
+        self.assertEqual(manager.manager_reviewed_at, first_reviewed_at)
+        self.assertEqual(
+            LogEntry.objects.filter(
+                object_id=str(manager.pk),
+                change_message="Manager approved through admin action.",
+            ).count(),
+            1,
+        )
+
+    def test_admin_action_does_not_reject_non_manager(self):
+        worker = self.User.objects.create_user(
+            username="worker_for_rejection",
+            email="worker-for-rejection@example.com",
+            first_name="Service",
+            last_name="Worker",
+            role=self.User.Role.SERVICE_WORKER,
+            password="S3cure!Pass2026",
+        )
+
+        self.model_admin.reject_managers(
+            self.request,
+            self.User.objects.filter(pk=worker.pk),
+        )
+        worker.refresh_from_db()
+
+        self.assertIsNone(worker.manager_approval_status)
+        self.assertFalse(
+            LogEntry.objects.filter(object_id=str(worker.pk)).exists()
         )
 
     def test_admin_can_deactivate_regular_user_but_not_superuser(self):
