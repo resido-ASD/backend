@@ -42,7 +42,6 @@ urlpatterns = [
         "api/announcements/",
         include("apps.announcements.api.urls"),
     ),
-
     path(
         "api/financial/",
         include("apps.financials.api.urls"),
