@@ -132,6 +132,19 @@ class ManagerApprovalAuthenticationTests(TestCase):
     def setUp(self):
         self.client = APIClient()
 
+    @staticmethod
+    def create_user(*, username, role="resident", is_active=True):
+        User = get_user_model()
+        return User.objects.create_user(
+            username=username,
+            email=f"{username}@example.com",
+            first_name="Auth",
+            last_name="User",
+            role=role,
+            is_active=is_active,
+            password="S3cure!Pass2026",
+        )
+
     def test_registered_manager_can_login_and_see_pending_status(self):
         registration_response = self.client.post(
             reverse("accounts:register"),
@@ -167,6 +180,136 @@ class ManagerApprovalAuthenticationTests(TestCase):
         self.assertEqual(
             login_response.data["user"]["manager_approval_status"],
             "pending",
+        )
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {login_response.data['access']}",
+        )
+        me_response = self.client.get(reverse("accounts:me"))
+
+        self.assertEqual(me_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            me_response.data["manager_approval_status"],
+            "pending",
+        )
+
+    def test_rejected_manager_can_login_and_see_rejected_status(self):
+        User = get_user_model()
+        manager = self.create_user(
+            username="rejected_manager",
+            role=User.Role.MANAGER,
+        )
+        manager.manager_approval_status = User.ManagerApprovalStatus.REJECTED
+        manager.save()
+
+        response = self.client.post(
+            reverse("accounts:login"),
+            {
+                "username": manager.username,
+                "password": "S3cure!Pass2026",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["user"]["manager_approval_status"],
+            "rejected",
+        )
+
+    def test_pending_and_rejected_managers_cannot_list_workers(self):
+        User = get_user_model()
+        pending = self.create_user(
+            username="pending_manager",
+            role=User.Role.MANAGER,
+        )
+        rejected = self.create_user(
+            username="rejected_manager_for_workers",
+            role=User.Role.MANAGER,
+        )
+        rejected.manager_approval_status = (
+            User.ManagerApprovalStatus.REJECTED
+        )
+        rejected.save()
+
+        for manager in (pending, rejected):
+            self.client.force_authenticate(user=manager)
+            response = self.client.get(reverse("accounts:workers"))
+            self.assertEqual(
+                response.status_code,
+                status.HTTP_403_FORBIDDEN,
+            )
+
+    def test_approved_manager_can_list_workers(self):
+        User = get_user_model()
+        manager = self.create_user(
+            username="approved_manager",
+            role=User.Role.MANAGER,
+        )
+        manager.manager_approval_status = User.ManagerApprovalStatus.APPROVED
+        manager.save()
+        self.create_user(
+            username="available_worker",
+            role=User.Role.SERVICE_WORKER,
+        )
+        self.client.force_authenticate(user=manager)
+
+        response = self.client.get(reverse("accounts:workers"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+        self.assertEqual(response.data[0]["username"], "available_worker")
+
+    def test_inactive_user_cannot_login(self):
+        user = self.create_user(username="inactive", is_active=False)
+
+        response = self.client.post(
+            reverse("accounts:login"),
+            {
+                "username": user.username,
+                "password": "S3cure!Pass2026",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_inactive_user_cannot_refresh_or_use_existing_access_token(self):
+        user = self.create_user(username="deactivated_later")
+        login_response = self.client.post(
+            reverse("accounts:login"),
+            {
+                "username": user.username,
+                "password": "S3cure!Pass2026",
+            },
+            format="json",
+        )
+        access_token = login_response.data["access"]
+        refresh_token = login_response.data["refresh"]
+        user.is_active = False
+        user.save(update_fields=("is_active",))
+
+        refresh_response = self.client.post(
+            reverse("accounts:token-refresh"),
+            {"refresh": refresh_token},
+            format="json",
+        )
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {access_token}",
+        )
+        me_response = self.client.get(reverse("accounts:me"))
+
+        self.assertEqual(
+            refresh_response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            refresh_response.data["detail"],
+            "This account is inactive.",
+        )
+        self.assertEqual(
+            me_response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
         )
 
 
