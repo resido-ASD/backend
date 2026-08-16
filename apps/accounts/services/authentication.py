@@ -54,9 +54,26 @@ def refresh_access_token(
 ) -> str:
     try:
         token = RefreshToken(refresh_token)
-        return str(token.access_token)
     except TokenError as exc:
         raise InvalidRefreshTokenError() from exc
+
+    User = get_user_model()
+    user_id = token.payload.get(api_settings.USER_ID_CLAIM)
+
+    if user_id is None:
+        raise InvalidRefreshTokenError()
+
+    try:
+        user = User._default_manager.get(
+            **{api_settings.USER_ID_FIELD: user_id},
+        )
+    except (User.DoesNotExist, TypeError, ValueError) as exc:
+        raise InvalidRefreshTokenError() from exc
+
+    if not user.is_active:
+        raise InactiveAccountError()
+
+    return str(token.access_token)
 
 
 def revoke_refresh_token(

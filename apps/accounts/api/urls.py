@@ -9,7 +9,6 @@ from apps.accounts.api.views.token import (
 )
 from apps.accounts.api.views.workers import WorkerListAPIView
 
-
 app_name = "accounts"
 
 urlpatterns = [
