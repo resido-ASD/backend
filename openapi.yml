@@ -67,7 +67,8 @@ paths:
           description: The refresh token is invalid, expired, revoked, or does not
             belong to the authenticated user.
         '401':
-          description: Authentication credentials were not provided.
+          description: Authentication credentials were not provided, are invalid,
+            or belong to an inactive account.
   /api/auth/me/:
     get:
       operationId: auth_me
@@ -85,7 +86,8 @@ paths:
                 $ref: '#/components/schemas/UserSummary'
           description: ''
         '401':
-          description: Authentication credentials were not provided.
+          description: Authentication credentials were not provided, are invalid,
+            or belong to an inactive account.
   /api/auth/register/:
     post:
       operationId: auth_register
@@ -144,10 +146,13 @@ paths:
           description: Request data is invalid.
         '401':
           description: The refresh token is invalid, expired, or revoked.
+        '403':
+          description: The user account is inactive.
   /api/auth/workers/:
     get:
       operationId: auth_workers_list
-      description: Returns active users with the service worker role.
+      description: Returns active users with the service worker role to an approved
+        manager.
       summary: List service workers
       tags:
       - Authentication
@@ -164,6 +169,8 @@ paths:
           description: ''
         '401':
           description: Authentication credentials were not provided.
+        '403':
+          description: The authenticated user is not an approved manager.
   /api/financial/charges/:
     get:
       operationId: financial_resident_charge_list
