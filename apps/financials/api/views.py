@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import IsManager, IsResident, IsResidentOrManager
 from apps.financials.api.serializers import (
     BuildingWalletSerializer,
+    ChargePaymentInputSerializer,
     ChargePaymentSerializer,
     ChargeQuerySerializer,
     PaginatedPaymentHistorySerializer,
@@ -15,6 +16,10 @@ from apps.financials.api.serializers import (
     SettlementInputSerializer,
     SettlementPreviewSerializer,
     UnitChargeSerializer,
+    UserWalletSerializer,
+    WalletCreditInputSerializer,
+    MonthlyChargeInputSerializer,
+    MonthlyChargeResultSerializer,
 )
 from apps.financials.exceptions import (
     BuildingHasNoUnitsError,
@@ -28,8 +33,11 @@ from apps.financials.exceptions import (
     UnitChargeAccessDeniedError,
     UnitChargeAlreadyPaidError,
     UnitChargeNotFoundError,
+    PersonalWalletInsufficientBalanceError,
+    WalletCreditAmountError,
 )
 from apps.financials.selectors.charges import (
+    list_manager_charges,
     list_resident_charges,
     list_resident_payment_history,
     list_resident_statements,
@@ -39,7 +47,12 @@ from apps.financials.services import (
     pay_unit_charge,
     preview_service_cost,
     settle_service_cost,
+    credit_user_wallet,
+    credit_building_wallet,
+    create_monthly_charges,
+    mark_unit_charge_paid_by_manager,
 )
+from apps.financials.models import UserWallet
 
 
 EXPECTED_ERRORS = (
@@ -261,7 +274,7 @@ class ResidentChargePaymentAPIView(APIView):
         operation_id="financial_resident_charge_pay",
         summary="Pay a resident unit charge using the mock gateway",
         tags=["Resident Finance"],
-        request=None,
+        request=ChargePaymentInputSerializer,
         responses={
             status.HTTP_200_OK: ChargePaymentSerializer,
             status.HTTP_401_UNAUTHORIZED: RESIDENT_RESPONSES[status.HTTP_401_UNAUTHORIZED],
@@ -273,8 +286,10 @@ class ResidentChargePaymentAPIView(APIView):
         },
     )
     def post(self, request, charge_id):
+        input_serializer = ChargePaymentInputSerializer(data=request.data)
+        input_serializer.is_valid(raise_exception=True)
         try:
-            payment = pay_unit_charge(charge_id=charge_id, resident=request.user)
+            payment = pay_unit_charge(charge_id=charge_id, resident=request.user, **input_serializer.validated_data)
         except UnitChargeNotFoundError:
             return Response({"detail": "Charge not found."}, status=status.HTTP_404_NOT_FOUND)
         except UnitChargeAccessDeniedError:
@@ -287,6 +302,59 @@ class ResidentChargePaymentAPIView(APIView):
                 {"detail": "This charge has already been paid."},
                 status=status.HTTP_409_CONFLICT,
             )
+        except PersonalWalletInsufficientBalanceError:
+            return Response({"detail": "Your wallet balance is insufficient."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(ChargePaymentSerializer(payment).data)
+
+
+class PersonalWalletAPIView(APIView):
+    permission_classes = (IsResidentOrManager,)
+
+    @extend_schema(operation_id="financial_personal_wallet_retrieve", summary="Get authenticated user's personal wallet", tags=["Financial Management", "Resident Finance"], responses={status.HTTP_200_OK: UserWalletSerializer})
+    def get(self, request):
+        wallet, _ = UserWallet.objects.get_or_create(user=request.user)
+        return Response(UserWalletSerializer({"user_id": request.user.id, "balance": wallet.balance}).data)
+
+    @extend_schema(operation_id="financial_personal_wallet_credit", summary="Manually top up authenticated user's personal wallet", tags=["Financial Management", "Resident Finance"], request=WalletCreditInputSerializer, responses={status.HTTP_200_OK: UserWalletSerializer})
+    def post(self, request):
+        serializer = WalletCreditInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            transaction_record = credit_user_wallet(user=request.user, **serializer.validated_data)
+        except WalletCreditAmountError:
+            return Response({"detail": "Amount must be positive."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(UserWalletSerializer({"user_id": request.user.id, "balance": transaction_record.balance_after}).data)
+
+
+class MonthlyChargeAPIView(APIView):
+    permission_classes = (IsManager,)
+
+    @extend_schema(operation_id="financial_monthly_charge_create", summary="Create monthly charges for active building units", tags=["Financial Management"], request=MonthlyChargeInputSerializer, responses={status.HTTP_201_CREATED: MonthlyChargeResultSerializer(many=True)})
+    def post(self, request, building_id):
+        serializer = MonthlyChargeInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            charges = create_monthly_charges(building_id=building_id, manager=request.user, **serializer.validated_data)
+        except (FinancialAccessDeniedError,):
+            return Response({"detail": "You cannot manage this building."}, status=status.HTTP_403_FORBIDDEN)
+        except (NextBillingPeriodNotFoundError, BuildingHasNoUnitsError, ValueError) as error:
+            return Response({"detail": str(error) or "A next billing period and active units are required."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(MonthlyChargeResultSerializer(charges, many=True).data, status=status.HTTP_201_CREATED)
+
+
+class ManagerChargePaymentAPIView(APIView):
+    permission_classes = (IsManager,)
+
+    @extend_schema(operation_id="financial_manager_charge_mark_paid", summary="Record a charge as paid", tags=["Financial Management"], request=None, responses={status.HTTP_200_OK: ChargePaymentSerializer})
+    def post(self, request, charge_id):
+        try:
+            payment = mark_unit_charge_paid_by_manager(charge_id=charge_id, manager=request.user)
+        except UnitChargeNotFoundError:
+            return Response({"detail": "Charge not found."}, status=status.HTTP_404_NOT_FOUND)
+        except FinancialAccessDeniedError:
+            return Response({"detail": "You cannot manage this charge."}, status=status.HTTP_403_FORBIDDEN)
+        except UnitChargeAlreadyPaidError:
+            return Response({"detail": "This charge has already been paid."}, status=status.HTTP_409_CONFLICT)
         return Response(ChargePaymentSerializer(payment).data)
 
 
@@ -315,3 +383,74 @@ class BuildingWalletListAPIView(APIView):
     def get(self, request):
         wallets = list_wallet_balances_for_user(user=request.user)
         return Response(BuildingWalletSerializer(wallets, many=True).data)
+
+
+class BuildingWalletCreditAPIView(APIView):
+    permission_classes = (IsManager,)
+
+    @extend_schema(
+        operation_id="financial_building_wallet_credit",
+        summary="Manually top up a building wallet",
+        description="Credits the managed building wallet and records an audit transaction.",
+        tags=["Financial Management"],
+        request=WalletCreditInputSerializer,
+        responses={
+            status.HTTP_200_OK: BuildingWalletSerializer,
+            status.HTTP_400_BAD_REQUEST: OpenApiResponse(description="Invalid amount."),
+            status.HTTP_403_FORBIDDEN: OpenApiResponse(description="The manager does not manage this building."),
+        },
+    )
+    def post(self, request, building_id):
+        serializer = WalletCreditInputSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            transaction_record = credit_building_wallet(
+                building_id=building_id,
+                manager=request.user,
+                **serializer.validated_data,
+            )
+        except FinancialAccessDeniedError:
+            return Response(
+                {"detail": "You cannot manage this building."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        except WalletCreditAmountError:
+            return Response({"detail": "Amount must be positive."}, status=status.HTTP_400_BAD_REQUEST)
+        building = transaction_record.wallet.building
+        return Response(
+            BuildingWalletSerializer({
+                "building_id": building.id,
+                "building_name": building.name,
+                "balance": transaction_record.balance_after,
+            }).data
+        )
+
+
+class ManagerChargeListAPIView(APIView):
+    permission_classes = (IsManager,)
+
+    @extend_schema(
+        operation_id="financial_manager_charge_list",
+        summary="List unit charges for a managed building",
+        description="Returns all charges for units in the specified building.",
+        tags=["Financial Management"],
+        parameters=[ChargeQuerySerializer],
+        responses={
+            status.HTTP_200_OK: UnitChargeSerializer(many=True),
+            status.HTTP_401_UNAUTHORIZED: OpenApiResponse(
+                description="Authentication credentials are missing or invalid."
+            ),
+            status.HTTP_403_FORBIDDEN: OpenApiResponse(
+                description="Only managers can access this endpoint."
+            ),
+        },
+    )
+    def get(self, request, building_id):
+        query = ChargeQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        charges = list_manager_charges(
+            manager=request.user,
+            building_id=building_id,
+            **query.validated_data,
+        )
+        return Response(UnitChargeSerializer(charges, many=True).data)

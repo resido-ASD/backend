@@ -26,6 +26,22 @@ class SettlementInputSerializer(serializers.Serializer):
     payment_method = serializers.ChoiceField(choices=PaymentMethod.choices)
 
 
+class WalletCreditInputSerializer(serializers.Serializer):
+    amount = MoneyField(min_value=Decimal("0.01"))
+    description = serializers.CharField(max_length=255, required=False, allow_blank=True)
+
+
+class MonthlyChargeInputSerializer(serializers.Serializer):
+    amount = MoneyField(min_value=Decimal("0.01"))
+    title = serializers.CharField(max_length=200)
+    billing_period_id = serializers.IntegerField(required=False, min_value=1)
+    unit_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), required=False, allow_empty=False)
+
+
+class ChargePaymentInputSerializer(serializers.Serializer):
+    use_wallet = serializers.BooleanField(required=False, default=False)
+
+
 class UnitAllocationSerializer(serializers.Serializer):
     unit_id = serializers.IntegerField()
     unit_number = serializers.CharField()
@@ -86,7 +102,7 @@ class PaymentHistoryQuerySerializer(serializers.Serializer):
 
 class UnitChargeSerializer(serializers.ModelSerializer):
     amount = MoneyField(read_only=True)
-    service_request_id = serializers.IntegerField(read_only=True)
+    service_request_id = serializers.IntegerField(read_only=True, allow_null=True)
     period_label = serializers.CharField(
         source="billing_period.label",
         read_only=True,
@@ -145,3 +161,19 @@ class BuildingWalletSerializer(serializers.Serializer):
     building_id = serializers.IntegerField()
     building_name = serializers.CharField()
     balance = MoneyField()
+
+
+class UserWalletSerializer(serializers.Serializer):
+    user_id = serializers.IntegerField()
+    balance = MoneyField()
+
+
+class MonthlyChargeResultSerializer(serializers.ModelSerializer):
+    amount = MoneyField(read_only=True)
+    unit_id = serializers.IntegerField(read_only=True)
+    billing_period_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = UnitCharge
+        fields = ("id", "unit_id", "billing_period_id", "title", "amount", "payment_method", "status", "created_at")
+        read_only_fields = fields

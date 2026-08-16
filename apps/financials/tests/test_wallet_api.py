@@ -110,3 +110,38 @@ class BuildingWalletAPITests(APITestCase):
         self.client.force_authenticate(user=self.worker)
         response = self.client.get(self.wallet_url())
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def credit_url(self):
+        return reverse(
+            "financials:building-wallet-credit",
+            kwargs={"building_id": self.building.id},
+        )
+
+    def test_manager_can_credit_building_wallet(self):
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.post(
+            self.credit_url(),
+            {"amount": "1000000.00", "description": "Initial funding"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["building_id"], self.building.id)
+        self.assertEqual(response.data["balance"], Decimal("6000000.00"))
+
+    def test_other_manager_cannot_credit_foreign_wallet(self):
+        self.client.force_authenticate(user=self.other_manager)
+        response = self.client.post(
+            self.credit_url(),
+            {"amount": "100.00"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_resident_cannot_credit_building_wallet(self):
+        self.client.force_authenticate(user=self.resident)
+        response = self.client.post(
+            self.credit_url(),
+            {"amount": "100.00"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)

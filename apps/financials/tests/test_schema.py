@@ -11,8 +11,13 @@ class FinancialOpenAPITests(TestCase):
         paths = schema["paths"]
         expected_paths = {
             "/api/financial/wallet/",
+            "/api/financial/wallet/me/",
+            "/api/financial/buildings/{building_id}/wallet/credit/",
+            "/api/financial/buildings/{building_id}/charges/",
+            "/api/financial/buildings/{building_id}/monthly-charges/",
             "/api/financial/charges/",
             "/api/financial/charges/{charge_id}/pay/",
+            "/api/financial/charges/{charge_id}/mark-paid/",
             "/api/financial/statements/",
             "/api/financial/payment-history/",
             "/api/financial/service-requests/{service_request_id}/settlement-preview/",
