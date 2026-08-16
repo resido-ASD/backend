@@ -17,7 +17,10 @@ class Building(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="managed_buildings",
-        limit_choices_to={"role": "manager"},
+        limit_choices_to={
+            "role": "manager",
+            "manager_approval_status": "approved",
+        },
     )
     total_floors = models.PositiveSmallIntegerField()
     total_units = models.PositiveIntegerField()
@@ -45,11 +48,11 @@ class Building(models.Model):
     def clean(self):
         super().clean()
 
-        if self.manager_id and self.manager.role != "manager":
+        if self.manager_id and not self.manager.is_approved_manager:
             raise ValidationError(
                 {
                     "manager": _(
-                        "Only users with the manager role can manage a building."
+                        "Only approved managers can manage a building."
                     )
                 }
             )
@@ -124,14 +127,22 @@ class Unit(models.Model):
             )
 
         if self.pk:
-            has_residents = self.unit_residents.exists()
+            has_active_residents = self.unit_residents.filter(
+                moved_out_at__isnull=True,
+            ).exists()
 
-            if self.occupancy_status == self.OccupancyStatus.VACANT and has_residents:
+            if (
+                self.occupancy_status == self.OccupancyStatus.VACANT
+                and has_active_residents
+            ):
                 errors["occupancy_status"] = _(
                     "Vacant units cannot have residents."
                 )
 
-            if self.occupancy_status == self.OccupancyStatus.OCCUPIED and not has_residents:
+            if (
+                self.occupancy_status == self.OccupancyStatus.OCCUPIED
+                and not has_active_residents
+            ):
                 errors["occupancy_status"] = _(
                     "Occupied units must have at least one resident."
                 )
