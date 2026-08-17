@@ -60,3 +60,7 @@ class UnitChargeAccessDeniedError(FinancialDomainError):
 
 class UnitChargeAlreadyPaidError(FinancialDomainError):
     pass
+
+
+class PersonalWalletInsufficientBalanceError(FinancialDomainError):
+    pass
