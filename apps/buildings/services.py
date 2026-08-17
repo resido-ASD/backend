@@ -54,7 +54,7 @@ def create_pending_residency_request(*, resident, unit_id: int):
 
 def _get_locked_request_for_manager(*, manager, request_id: int):
     residency_request = (
-        ResidencyRequest.objects.select_for_update()
+        ResidencyRequest.objects.select_for_update(of=("self",))
         .select_related("resident", "unit__building", "reviewed_by")
         .filter(
             pk=request_id,
