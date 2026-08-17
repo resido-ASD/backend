@@ -19,6 +19,11 @@ class MoneyField(serializers.DecimalField):
 class WorkReportInputSerializer(serializers.Serializer):
     amount = MoneyField(min_value=Decimal("0.01"))
     description = serializers.CharField(max_length=2000, trim_whitespace=True)
+    status = serializers.ChoiceField(
+        choices=("ready", "in_progress", "pending", "done"),
+        required=False,
+        default="ready",
+    )
 
 
 class WorkReportSerializer(serializers.ModelSerializer):
@@ -34,8 +39,11 @@ class WorkReportSerializer(serializers.ModelSerializer):
             "worker_id",
             "amount",
             "description",
+            "status",
             "submitted_at",
+            "closed_at",
             "created_at",
+            "updated_at",
         )
         read_only_fields = fields
 
@@ -78,8 +86,11 @@ class WorkReportListSerializer(serializers.ModelSerializer):
             "worker_full_name",
             "amount",
             "description",
+            "status",
             "submitted_at",
+            "closed_at",
             "created_at",
+            "updated_at",
         )
         read_only_fields = fields
 

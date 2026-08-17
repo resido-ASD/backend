@@ -14,19 +14,20 @@ from apps.service_requests.exceptions import (
     InvalidWorkReportStatusError,
     ServiceRequestAccessDeniedError,
     ServiceRequestNotFoundError,
-    WorkReportAlreadySubmittedError,
+    WorkReportClosedError,
+    WorkReportNotDoneError,
     WorkReportNotFoundError,
 )
 from apps.service_requests.selectors.work_reports import (
     get_work_report_for_request,
     list_manager_work_reports,
 )
-from apps.service_requests.services.work_report import submit_work_report
+from apps.service_requests.services.work_report import close_work_report, save_work_report
 
 
 class WorkReportAPIView(APIView):
     def get_permissions(self):
-        if self.request.method == "POST":
+        if self.request.method in {"POST", "PATCH"}:
             return [IsServiceWorker()]
         return [IsManagerOrServiceWorker()]
 
@@ -76,15 +77,16 @@ class WorkReportAPIView(APIView):
 
     @extend_schema(
         operation_id="service_request_work_report_submit",
-        summary="Submit a work completion report",
+        summary="Create or update a worker work report",
         description=(
-            "Allows the assigned service worker to record the final cost "
-            "and description after performing the requested work."
+            "Allows the assigned worker to save the amount, description, and "
+            "work status. Posting again updates the existing open report."
         ),
         tags=["Service Requests"],
         request=WorkReportInputSerializer,
         responses={
             status.HTTP_201_CREATED: WorkReportSerializer,
+            status.HTTP_200_OK: WorkReportSerializer,
             status.HTTP_400_BAD_REQUEST: OpenApiResponse(
                 description="Invalid amount, description, or request status."
             ),
@@ -97,16 +99,14 @@ class WorkReportAPIView(APIView):
             status.HTTP_404_NOT_FOUND: OpenApiResponse(
                 description="The service request does not exist."
             ),
-            status.HTTP_409_CONFLICT: OpenApiResponse(
-                description="A work report has already been submitted."
-            ),
+            status.HTTP_409_CONFLICT: OpenApiResponse(description="The work report is closed."),
         },
     )
     def post(self, request, service_request_id):
         input_serializer = WorkReportInputSerializer(data=request.data)
         input_serializer.is_valid(raise_exception=True)
         try:
-            work_report = submit_work_report(
+            work_report, created = save_work_report(
                 service_request_id=service_request_id,
                 worker=request.user,
                 **input_serializer.validated_data,
@@ -121,9 +121,9 @@ class WorkReportAPIView(APIView):
                 {"detail": "You are not assigned to this service request."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        except WorkReportAlreadySubmittedError:
+        except WorkReportClosedError:
             return Response(
-                {"detail": "A work report has already been submitted."},
+                {"detail": "This work report is closed."},
                 status=status.HTTP_409_CONFLICT,
             )
         except InvalidWorkReportStatusError:
@@ -136,10 +136,63 @@ class WorkReportAPIView(APIView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except ValueError as error:
+            return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             WorkReportSerializer(work_report).data,
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+    def patch(self, request, service_request_id):
+        input_serializer = WorkReportInputSerializer(data=request.data, partial=True)
+        input_serializer.is_valid(raise_exception=True)
+        try:
+            work_report, _ = save_work_report(
+                service_request_id=service_request_id,
+                worker=request.user,
+                **input_serializer.validated_data,
+            )
+        except ServiceRequestNotFoundError:
+            return Response({"detail": "Service request not found."}, status=status.HTTP_404_NOT_FOUND)
+        except ServiceRequestAccessDeniedError:
+            return Response({"detail": "You are not assigned to this service request."}, status=status.HTTP_403_FORBIDDEN)
+        except WorkReportClosedError:
+            return Response({"detail": "This work report is closed."}, status=status.HTTP_409_CONFLICT)
+        except InvalidWorkReportStatusError:
+            return Response({"detail": "A report can only be saved for an assigned task."}, status=status.HTTP_400_BAD_REQUEST)
+        except ValueError as error:
+            return Response({"detail": str(error)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(WorkReportSerializer(work_report).data)
+
+
+class CloseWorkReportAPIView(APIView):
+    permission_classes = (IsManager,)
+
+    @extend_schema(
+        operation_id="service_request_work_report_close",
+        summary="Close a completed worker report",
+        description="Only the manager of the request building can close a report whose worker status is done.",
+        tags=["Service Requests"],
+        request=None,
+        responses={status.HTTP_200_OK: WorkReportSerializer},
+    )
+    def post(self, request, service_request_id):
+        try:
+            report = close_work_report(
+                service_request_id=service_request_id,
+                manager=request.user,
+            )
+        except ServiceRequestNotFoundError:
+            return Response({"detail": "Service request not found."}, status=status.HTTP_404_NOT_FOUND)
+        except WorkReportNotFoundError:
+            return Response({"detail": "Work report not found."}, status=status.HTTP_404_NOT_FOUND)
+        except ServiceRequestAccessDeniedError:
+            return Response({"detail": "You cannot close this work report."}, status=status.HTTP_403_FORBIDDEN)
+        except WorkReportNotDoneError:
+            return Response({"detail": "Only a done work report can be closed."}, status=status.HTTP_400_BAD_REQUEST)
+        except WorkReportClosedError:
+            return Response({"detail": "This work report is already closed."}, status=status.HTTP_409_CONFLICT)
+        return Response(WorkReportSerializer(report).data)
 
 
 class ManagerWorkReportListAPIView(APIView):

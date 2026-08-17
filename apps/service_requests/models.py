@@ -165,6 +165,13 @@ class ServiceRequest(models.Model):
 
 
 class WorkReport(models.Model):
+    class Status(models.TextChoices):
+        READY = "ready", "Ready"
+        IN_PROGRESS = "in_progress", "In Progress"
+        PENDING = "pending", "Pending"
+        DONE = "done", "Done"
+        CLOSED = "closed", "Closed"
+
     service_request = models.OneToOneField(
         ServiceRequest,
         on_delete=models.PROTECT,
@@ -178,8 +185,15 @@ class WorkReport(models.Model):
     )
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     description = models.TextField()
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.READY,
+    )
     submitted_at = models.DateTimeField()
+    closed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ("-submitted_at", "-id")

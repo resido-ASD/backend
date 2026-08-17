@@ -13,6 +13,7 @@ from apps.service_requests.api.views.worker_tasks import (
     WorkerTaskListAPIView,
 )
 from apps.service_requests.api.views.work_report import (
+    CloseWorkReportAPIView,
     ManagerWorkReportListAPIView,
     WorkReportAPIView,
 )
@@ -44,6 +45,11 @@ urlpatterns = [
         "<int:service_request_id>/work-report/",
         WorkReportAPIView.as_view(),
         name="work-report",
+    ),
+    path(
+        "<int:service_request_id>/work-report/close/",
+        CloseWorkReportAPIView.as_view(),
+        name="work-report-close",
     ),
     path(
         "workers/<int:worker_id>/tasks/",

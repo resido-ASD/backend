@@ -100,11 +100,71 @@ class WorkReportAPITests(APITestCase):
 
     def test_worker_can_submit_work_report(self):
         self.client.force_authenticate(user=self.worker)
-        response = self.client.post(self.submit_url(), self.payload(), format="json")
+        response = self.client.post(
+            self.submit_url(),
+            {**self.payload(), "status": "in_progress"},
+            format="json",
+        )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data["amount"], Decimal("850000.00"))
         self.assertEqual(response.data["worker_id"], self.worker.id)
         self.assertTrue(WorkReport.objects.filter(service_request=self.service_request).exists())
+
+    def test_worker_can_edit_report_and_mark_task_done(self):
+        self.client.force_authenticate(user=self.worker)
+        self.client.post(self.submit_url(), self.payload(), format="json")
+        response = self.client.patch(
+            self.submit_url(),
+            {"description": "Replaced valve; tested for leaks.", "status": "done"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["status"], "done")
+        self.assertEqual(response.data["description"], "Replaced valve; tested for leaks.")
+        self.service_request.refresh_from_db()
+        self.assertEqual(self.service_request.status, ServiceRequest.Status.COMPLETED)
+
+    def test_manager_can_close_done_report_and_worker_cannot_edit_it(self):
+        self.client.force_authenticate(user=self.worker)
+        self.client.post(
+            self.submit_url(),
+            {**self.payload(), "status": "done"},
+            format="json",
+        )
+        self.client.force_authenticate(user=self.manager)
+        closed = self.client.post(
+            reverse(
+                "service_requests:work-report-close",
+                kwargs={"service_request_id": self.service_request.id},
+            ),
+            format="json",
+        )
+        self.assertEqual(closed.status_code, status.HTTP_200_OK)
+        self.assertEqual(closed.data["status"], "closed")
+        self.assertIsNotNone(closed.data["closed_at"])
+
+        self.client.force_authenticate(user=self.worker)
+        edited = self.client.patch(
+            self.submit_url(), {"description": "Changed"}, format="json"
+        )
+        self.assertEqual(edited.status_code, status.HTTP_409_CONFLICT)
+
+    def test_manager_cannot_close_a_report_that_is_not_done(self):
+        self.client.force_authenticate(user=self.worker)
+        self.client.post(
+            self.submit_url(),
+            {**self.payload(), "status": "in_progress"},
+            format="json",
+        )
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.post(
+            reverse(
+                "service_requests:work-report-close",
+                kwargs={"service_request_id": self.service_request.id},
+            ),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_duplicate_submission_returns_409(self):
         self.client.force_authenticate(user=self.worker)

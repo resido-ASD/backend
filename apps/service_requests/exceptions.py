@@ -24,8 +24,8 @@ class InvalidStatusTransitionError(ServiceRequestError):
     """Raised when a requested status transition is not allowed."""
 
 
-class WorkReportAlreadySubmittedError(ServiceRequestError):
-    """Raised when a work report already exists for the request."""
+class WorkReportClosedError(ServiceRequestError):
+    """Raised when someone attempts to edit a closed work report."""
 
 
 class WorkReportNotFoundError(ServiceRequestError):
@@ -34,3 +34,7 @@ class WorkReportNotFoundError(ServiceRequestError):
 
 class InvalidWorkReportStatusError(ServiceRequestError):
     """Raised when the request status does not allow submitting a work report."""
+
+
+class WorkReportNotDoneError(ServiceRequestError):
+    """Raised when a manager closes a report that is not done."""
