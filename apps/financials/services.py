@@ -311,10 +311,19 @@ def create_monthly_charges(*, building_id: int, manager, amount: Decimal, title:
     period = periods.filter(pk=billing_period_id).first() if billing_period_id else periods.filter(status=BillingPeriod.Status.NEXT).first()
     if period is None:
         raise NextBillingPeriodNotFoundError()
-    units = Unit.objects.select_for_update().filter(building=building)
+    units = Unit.objects.filter(building=building)
     if unit_ids:
         units = units.filter(id__in=unit_ids)
-    units = list(units.filter(unit_residents__moved_out_at__isnull=True).distinct().order_by("id"))
+    active_unit_ids = list(
+        units.filter(unit_residents__moved_out_at__isnull=True)
+        .values_list("id", flat=True)
+        .distinct()
+    )
+    units = list(
+        Unit.objects.select_for_update()
+        .filter(id__in=active_unit_ids)
+        .order_by("id")
+    )
     if not units:
         raise BuildingHasNoUnitsError()
     return UnitCharge.objects.bulk_create([
