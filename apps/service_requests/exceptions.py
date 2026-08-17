@@ -34,3 +34,11 @@ class WorkReportNotFoundError(ServiceRequestError):
 
 class InvalidWorkReportStatusError(ServiceRequestError):
     """Raised when the request status does not allow submitting a work report."""
+
+
+class WorkReportClosedError(ServiceRequestError):
+    """Raised when a closed report is edited."""
+
+
+class WorkReportNotDoneError(ServiceRequestError):
+    """Raised when a manager closes a report that is not done."""

@@ -17,14 +17,18 @@ class MoneyField(serializers.DecimalField):
 
 
 class WorkReportInputSerializer(serializers.Serializer):
-    amount = MoneyField(min_value=Decimal("0.01"))
-    description = serializers.CharField(max_length=2000, trim_whitespace=True)
+    amount = MoneyField(min_value=Decimal("0.01"), required=False)
+    description = serializers.CharField(max_length=2000, trim_whitespace=True, required=False)
+    status = serializers.ChoiceField(choices=WorkReport.Status.choices, required=False)
 
 
 class WorkReportSerializer(serializers.ModelSerializer):
     amount = MoneyField(read_only=True)
     service_request_id = serializers.IntegerField(read_only=True)
     worker_id = serializers.IntegerField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    closed_at = serializers.DateTimeField(read_only=True)
+    closed_by_id = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = WorkReport
@@ -34,8 +38,12 @@ class WorkReportSerializer(serializers.ModelSerializer):
             "worker_id",
             "amount",
             "description",
+            "status",
             "submitted_at",
             "created_at",
+            "updated_at",
+            "closed_at",
+            "closed_by_id",
         )
         read_only_fields = fields
 
@@ -64,6 +72,9 @@ class WorkReportListSerializer(serializers.ModelSerializer):
         read_only=True,
     )
     worker_full_name = serializers.SerializerMethodField()
+    status = serializers.CharField(read_only=True)
+    closed_at = serializers.DateTimeField(read_only=True)
+    closed_by_id = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = WorkReport
@@ -78,8 +89,12 @@ class WorkReportListSerializer(serializers.ModelSerializer):
             "worker_full_name",
             "amount",
             "description",
+            "status",
             "submitted_at",
             "created_at",
+            "updated_at",
+            "closed_at",
+            "closed_by_id",
         )
         read_only_fields = fields
 

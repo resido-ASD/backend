@@ -101,29 +101,66 @@ class WorkReportAPITests(APITestCase):
     def test_worker_can_submit_work_report(self):
         self.client.force_authenticate(user=self.worker)
         response = self.client.post(self.submit_url(), self.payload(), format="json")
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["amount"], Decimal("850000.00"))
         self.assertEqual(response.data["worker_id"], self.worker.id)
         self.assertTrue(WorkReport.objects.filter(service_request=self.service_request).exists())
 
-    def test_duplicate_submission_returns_409(self):
+    def test_repeated_submission_updates_report(self):
         self.client.force_authenticate(user=self.worker)
         first = self.client.post(self.submit_url(), self.payload(), format="json")
         second = self.client.post(self.submit_url(), self.payload(), format="json")
-        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(second.status_code, status.HTTP_409_CONFLICT)
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+
+    def test_worker_can_update_work_report_status_and_description(self):
+        self.client.force_authenticate(user=self.worker)
+        created = self.client.post(
+            self.submit_url(),
+            {**self.payload(), "status": "ready"},
+            format="json",
+        )
+        self.assertEqual(created.status_code, status.HTTP_200_OK)
+        updated = self.client.post(
+            self.submit_url(),
+            {"status": "done", "description": "Final repair report."},
+            format="json",
+        )
+        self.assertEqual(updated.status_code, status.HTTP_200_OK)
+        self.assertEqual(updated.data["status"], "done")
+        self.assertEqual(updated.data["description"], "Final repair report.")
+
+    def test_manager_can_close_done_report(self):
+        WorkReport.objects.create(
+            service_request=self.service_request,
+            worker=self.worker,
+            amount=Decimal("850000.00"),
+            description="Completed repair.",
+            status="done",
+            submitted_at=timezone.now(),
+        )
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.post(
+            reverse(
+                "service_requests:work-report-close",
+                kwargs={"service_request_id": self.service_request.id},
+            ),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNotNone(response.data["closed_at"])
 
     def test_unassigned_worker_cannot_submit(self):
         self.client.force_authenticate(user=self.other_worker)
         response = self.client.post(self.submit_url(), self.payload(), format="json")
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_pending_request_cannot_receive_work_report(self):
+    def test_assigned_request_can_receive_ready_work_report(self):
         self.service_request.status = ServiceRequest.Status.ASSIGNED
         self.service_request.save(update_fields=("status",))
         self.client.force_authenticate(user=self.worker)
         response = self.client.post(self.submit_url(), self.payload(), format="json")
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
     def test_manager_can_list_work_reports(self):
         WorkReport.objects.create(
