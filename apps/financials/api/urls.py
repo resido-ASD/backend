@@ -31,7 +31,11 @@ urlpatterns = [
         ManagerChargeListAPIView.as_view(),
         name="manager-charge-list",
     ),
-    path("buildings/<int:building_id>/monthly-charges/", MonthlyChargeAPIView.as_view(), name="monthly-charge-create"),
+    path(
+        "buildings/<str:building_name>/monthly-charges/",
+        MonthlyChargeAPIView.as_view(),
+        name="monthly-charge-create",
+    ),
     path("charges/", ResidentChargeListAPIView.as_view(), name="resident-charge-list"),
     path("charges/<int:charge_id>/pay/", ResidentChargePaymentAPIView.as_view(), name="resident-charge-pay"),
     path("charges/<int:charge_id>/mark-paid/", ManagerChargePaymentAPIView.as_view(), name="manager-charge-mark-paid"),
