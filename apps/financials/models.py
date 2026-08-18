@@ -12,6 +12,40 @@ class PaymentMethod(models.TextChoices):
     EQUAL_SPLIT = "split_equally", "Split equally among units"
     REQUESTING_UNIT = "requester_charge", "Charge requesting unit"
     BUILDING_WALLET = "building_wallet", "Building wallet"
+    MONTHLY_CHARGE = "monthly_charge", "Monthly charge"
+
+
+class UserWallet(models.Model):
+    """Personal prepaid wallet for a manager or resident."""
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="financial_wallet"
+    )
+    balance = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(check=Q(balance__gte=0), name="user_wallet_balance_non_negative")]
+
+
+class UserWalletTransaction(models.Model):
+    class Type(models.TextChoices):
+        CREDIT = "credit", "Credit"
+        DEBIT = "debit", "Debit"
+
+    wallet = models.ForeignKey(UserWallet, on_delete=models.PROTECT, related_name="transactions")
+    transaction_type = models.CharField(max_length=10, choices=Type.choices)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    balance_after = models.DecimalField(max_digits=14, decimal_places=2)
+    description = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = [
+            models.CheckConstraint(check=Q(amount__gt=0), name="user_wallet_transaction_amount_positive"),
+            models.CheckConstraint(check=Q(balance_after__gte=0), name="user_wallet_transaction_balance_non_negative"),
+        ]
 
 
 class BuildingWallet(models.Model):
@@ -131,7 +165,7 @@ class UnitCharge(models.Model):
     service_cost = models.ForeignKey(
         ServiceCost,
         on_delete=models.PROTECT,
-        related_name="unit_charges",
+        related_name="unit_charges", null=True, blank=True,
     )
     billing_period = models.ForeignKey(
         BillingPeriod,
@@ -165,7 +199,7 @@ class UnitCharge(models.Model):
 
     @property
     def service_request_id(self):
-        return self.service_cost.service_request_id
+        return self.service_cost.service_request_id if self.service_cost_id else None
 
 
 class ChargePayment(models.Model):
@@ -178,7 +212,7 @@ class ChargePayment(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="charge_payments",
-        limit_choices_to={"role": "resident"},
+        null=True, blank=True,
     )
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     provider = models.CharField(max_length=30, default="mock_gateway")

@@ -17,7 +17,10 @@ class Building(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="managed_buildings",
-        limit_choices_to={"role": "manager"},
+        limit_choices_to={
+            "role": "manager",
+            "manager_approval_status": "approved",
+        },
     )
     total_floors = models.PositiveSmallIntegerField()
     total_units = models.PositiveIntegerField()
@@ -45,11 +48,11 @@ class Building(models.Model):
     def clean(self):
         super().clean()
 
-        if self.manager_id and self.manager.role != "manager":
+        if self.manager_id and not self.manager.is_approved_manager:
             raise ValidationError(
                 {
                     "manager": _(
-                        "Only users with the manager role can manage a building."
+                        "Only approved managers can manage a building."
                     )
                 }
             )
@@ -124,14 +127,22 @@ class Unit(models.Model):
             )
 
         if self.pk:
-            has_residents = self.unit_residents.exists()
+            has_active_residents = self.unit_residents.filter(
+                moved_out_at__isnull=True,
+            ).exists()
 
-            if self.occupancy_status == self.OccupancyStatus.VACANT and has_residents:
+            if (
+                self.occupancy_status == self.OccupancyStatus.VACANT
+                and has_active_residents
+            ):
                 errors["occupancy_status"] = _(
                     "Vacant units cannot have residents."
                 )
 
-            if self.occupancy_status == self.OccupancyStatus.OCCUPIED and not has_residents:
+            if (
+                self.occupancy_status == self.OccupancyStatus.OCCUPIED
+                and not has_active_residents
+            ):
                 errors["occupancy_status"] = _(
                     "Occupied units must have at least one resident."
                 )
@@ -199,3 +210,78 @@ class UnitResident(models.Model):
 
     def __str__(self):
         return f"{self.resident} in {self.unit}"
+
+
+class ResidencyRequest(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
+    resident = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="residency_requests",
+        limit_choices_to={"role": "resident"},
+    )
+    unit = models.ForeignKey(
+        Unit,
+        on_delete=models.CASCADE,
+        related_name="residency_requests",
+    )
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="reviewed_residency_requests",
+        limit_choices_to={
+            "role": "manager",
+            "manager_approval_status": "approved",
+        },
+        null=True,
+        blank=True,
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=("resident",),
+                condition=Q(status="pending"),
+                name="unique_pending_residency_request_per_resident",
+            ),
+            models.CheckConstraint(
+                check=(
+                    Q(
+                        status="pending",
+                        reviewed_by__isnull=True,
+                        reviewed_at__isnull=True,
+                    )
+                    | Q(
+                        status__in=("approved", "rejected"),
+                        reviewed_by__isnull=False,
+                        reviewed_at__isnull=False,
+                    )
+                ),
+                name="residency_request_review_state_valid",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+
+        if self.resident_id and self.resident.role != "resident":
+            raise ValidationError(
+                {"resident": _("Only residents can request a residency.")}
+            )
+
+    def __str__(self):
+        return f"{self.resident} requested {self.unit}"
