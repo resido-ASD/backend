@@ -19,6 +19,7 @@ class WorkReportAPITests(APITestCase):
             first_name="Work",
             last_name="Manager",
             role="manager",
+            manager_approval_status=User.ManagerApprovalStatus.APPROVED,
             password="S3cure!Pass2026",
         )
         self.other_manager = User.objects.create_user(
@@ -27,6 +28,7 @@ class WorkReportAPITests(APITestCase):
             first_name="Other",
             last_name="Manager",
             role="manager",
+            manager_approval_status=User.ManagerApprovalStatus.APPROVED,
             password="S3cure!Pass2026",
         )
         self.worker = User.objects.create_user(

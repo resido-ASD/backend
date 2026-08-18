@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.contrib.auth import get_user_model
 
 from apps.buildings.models import Building, Unit, UnitResident
 
@@ -41,6 +42,23 @@ class BuildingAdmin(admin.ModelAdmin):
     search_fields = ("name", "address", "postal_code", "manager__username")
     autocomplete_fields = ("manager",)
     readonly_fields = ("created_at", "updated_at")
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "manager":
+            User = get_user_model()
+            kwargs["queryset"] = User.objects.filter(
+                role=User.Role.MANAGER,
+                manager_approval_status=(
+                    User.ManagerApprovalStatus.APPROVED
+                ),
+                is_active=True,
+            )
+
+        return super().formfield_for_foreignkey(
+            db_field,
+            request,
+            **kwargs,
+        )
 
 
 @admin.register(Unit)

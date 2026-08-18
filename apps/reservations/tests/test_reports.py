@@ -23,6 +23,7 @@ class ManagerReservationReportTests(TestCase):
             first_name="Report",
             last_name="Manager",
             role="manager",
+            manager_approval_status=User.ManagerApprovalStatus.APPROVED,
             password="S3cure!Pass2026",
         )
         self.other_manager = User.objects.create_user(
@@ -31,6 +32,7 @@ class ManagerReservationReportTests(TestCase):
             first_name="Other",
             last_name="Manager",
             role="manager",
+            manager_approval_status=User.ManagerApprovalStatus.APPROVED,
             password="S3cure!Pass2026",
         )
         self.resident = User.objects.create_user(
@@ -138,6 +140,32 @@ class ManagerReservationReportTests(TestCase):
         self.assertEqual(amenity_report["cancellation_percentage"], 33.33)
         self.assertEqual(amenity_report["attendance_percentage"], 33.33)
         self.assertEqual(len(amenity_report["reservation_details"]), 3)
+
+    def test_report_includes_reservations_for_past_and_future_sessions(self):
+        future_session = AmenitySession.objects.create(
+            amenity=self.amenity,
+            start_time=timezone.now() + timedelta(hours=1),
+            end_time=timezone.now() + timedelta(hours=2),
+        )
+        future_reservation = self.create_reservation(
+            future_session,
+            Reservation.Status.CONFIRMED,
+        )
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.get(self.report_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        amenity_report = response.data["buildings"][0]["amenities"][0]
+        reservation_ids = {
+            reservation["id"]
+            for reservation in amenity_report["reservation_details"]
+        }
+        self.assertIn(future_reservation.id, reservation_ids)
+        self.assertIn(self.attended_reservation.id, reservation_ids)
+        self.assertEqual(amenity_report["total_reservations"], 4)
+        self.assertEqual(amenity_report["ended_sessions_count"], 2)
+        self.assertEqual(amenity_report["utilization_percentage"], 50.0)
 
     def test_report_is_scoped_to_manager_and_denies_other_roles(self):
         self.client.force_authenticate(self.other_manager)
