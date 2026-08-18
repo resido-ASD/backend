@@ -4,6 +4,26 @@ from django.db.models import QuerySet
 
 
 def get_current_user(*, user: AbstractBaseUser) -> AbstractBaseUser:
+    from apps.buildings.models import Building, UnitResident
+
+    user.current_active_residency = None
+    user.current_managed_buildings = []
+
+    if user.role == user.Role.RESIDENT:
+        user.current_active_residency = (
+            UnitResident.objects.filter(
+                resident=user,
+                moved_out_at__isnull=True,
+            )
+            .select_related("unit__building__manager")
+            .order_by("-is_primary", "-created_at")
+            .first()
+        )
+    elif user.role == user.Role.MANAGER:
+        user.current_managed_buildings = list(
+            Building.objects.filter(manager=user).order_by("name")
+        )
+
     return user
 
 
