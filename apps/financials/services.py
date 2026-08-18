@@ -192,6 +192,17 @@ def _lock_managed_building(*, building_id, manager):
     return building
 
 
+def _lock_managed_building_by_name(*, building_name: str, manager):
+    building = (
+        Building.objects.select_for_update()
+        .filter(name=building_name, manager=manager)
+        .first()
+    )
+    if building is None:
+        raise FinancialAccessDeniedError()
+    return building
+
+
 @transaction.atomic
 def create_billing_period(
     *,
@@ -301,12 +312,23 @@ def credit_user_wallet(*, user, amount: Decimal, description: str = ""):
 
 
 @transaction.atomic
-def create_monthly_charges(*, building_id: int, manager, amount: Decimal, title: str, billing_period_id=None, unit_ids=None):
+def create_monthly_charges(
+    *,
+    building_name: str,
+    manager,
+    amount: Decimal,
+    title: str,
+    billing_period_id=None,
+    unit_ids=None,
+):
     """Create one next/current-period manual charge per selected active unit."""
     normalized_amount = Decimal(amount).quantize(CENT)
     if normalized_amount <= 0:
         raise ValueError("The monthly charge amount must be greater than zero.")
-    building = _lock_managed_building(building_id=building_id, manager=manager)
+    building = _lock_managed_building_by_name(
+        building_name=building_name,
+        manager=manager,
+    )
     periods = BillingPeriod.objects.select_for_update().filter(building=building)
     period = periods.filter(pk=billing_period_id).first() if billing_period_id else periods.filter(status=BillingPeriod.Status.NEXT).first()
     if period is None:

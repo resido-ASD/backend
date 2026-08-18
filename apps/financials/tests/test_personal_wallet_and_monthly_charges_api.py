@@ -34,7 +34,14 @@ class PersonalWalletAndMonthlyChargeAPITests(APITestCase):
 
     def test_resident_can_top_up_and_pay_monthly_charge_from_wallet(self):
         self.client.force_authenticate(self.manager)
-        created = self.client.post(reverse("financials:monthly-charge-create", kwargs={"building_id": self.building.id}), {"amount": "75.00", "title": "Monthly maintenance"}, format="json")
+        created = self.client.post(
+            reverse(
+                "financials:monthly-charge-create",
+                kwargs={"building_name": self.building.name},
+            ),
+            {"amount": "75.00", "title": "Monthly maintenance"},
+            format="json",
+        )
         self.assertEqual(created.status_code, status.HTTP_201_CREATED)
         charge = UnitCharge.objects.get(pk=created.data[0]["id"])
 
@@ -53,6 +60,28 @@ class PersonalWalletAndMonthlyChargeAPITests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         charge.refresh_from_db()
         self.assertEqual(charge.status, UnitCharge.Status.PAID)
+
+    def test_manager_cannot_create_charges_for_foreign_building_name(self):
+        other = get_user_model().objects.create_user(
+            username="foreign-manager",
+            email="foreign@example.com",
+            first_name="Foreign",
+            last_name="Manager",
+            role="manager",
+            manager_approval_status=get_user_model().ManagerApprovalStatus.APPROVED,
+            password="pass",
+        )
+        self.client.force_authenticate(other)
+        response = self.client.post(
+            reverse(
+                "financials:monthly-charge-create",
+                kwargs={"building_name": self.building.name},
+            ),
+            {"amount": "75.00", "title": "Monthly maintenance"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(UnitCharge.objects.exists())
 
     def test_manager_can_list_building_charges(self):
         UnitCharge.objects.create(unit=self.unit, billing_period=self.period, title="Monthly", amount=Decimal("75.00"), payment_method="monthly_charge")
