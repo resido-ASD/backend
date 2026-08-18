@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
+from django.utils import timezone
 
 from apps.buildings.models import Building, Unit, UnitResident
 
@@ -15,6 +16,9 @@ class BuildingModelTests(TestCase):
             email="manager@example.com",
             username="manager",
             role="manager",
+            manager_approval_status=(
+                self.User.ManagerApprovalStatus.APPROVED
+            ),
             password="S3cure!Pass2026",
         )
         self.resident = self.User.objects.create_user(
@@ -31,6 +35,26 @@ class BuildingModelTests(TestCase):
             name="Sunrise Complex",
             address="Main Street",
             manager=self.resident,
+            total_floors=5,
+            total_units=20,
+        )
+
+        with self.assertRaises(ValidationError):
+            building.full_clean()
+
+    def test_building_requires_approved_manager(self):
+        pending_manager = self.User.objects.create_user(
+            first_name="Pending",
+            last_name="Manager",
+            email="pending-manager@example.com",
+            username="pending_manager",
+            role=self.User.Role.MANAGER,
+            password="S3cure!Pass2026",
+        )
+        building = Building(
+            name="Pending Complex",
+            address="Main Street",
+            manager=pending_manager,
             total_floors=5,
             total_units=20,
         )
@@ -127,6 +151,28 @@ class BuildingModelTests(TestCase):
 
         with self.assertRaises(ValidationError):
             unit.full_clean()
+
+    def test_vacant_unit_can_keep_residency_history(self):
+        building = Building.objects.create(
+            name="History Complex",
+            address="Main Street",
+            manager=self.manager,
+            total_floors=5,
+            total_units=20,
+        )
+        unit = Unit.objects.create(
+            building=building,
+            unit_number="101",
+            floor_number=1,
+            occupancy_status=Unit.OccupancyStatus.VACANT,
+        )
+        UnitResident.objects.create(
+            unit=unit,
+            resident=self.resident,
+            moved_out_at=timezone.localdate(),
+        )
+
+        unit.full_clean()
 
     def test_occupied_unit_must_have_residents(self):
         building = Building.objects.create(

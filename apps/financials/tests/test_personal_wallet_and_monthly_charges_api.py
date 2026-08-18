@@ -13,7 +13,15 @@ from apps.financials.models import BillingPeriod, UnitCharge, UserWallet
 class PersonalWalletAndMonthlyChargeAPITests(APITestCase):
     def setUp(self):
         User = get_user_model()
-        self.manager = User.objects.create_user(username="monthly-manager", email="m@example.com", first_name="M", last_name="M", role="manager", password="pass")
+        self.manager = User.objects.create_user(
+            username="monthly-manager",
+            email="m@example.com",
+            first_name="M",
+            last_name="M",
+            role="manager",
+            manager_approval_status=User.ManagerApprovalStatus.APPROVED,
+            password="pass",
+        )
         self.resident = User.objects.create_user(username="monthly-resident", email="r@example.com", first_name="R", last_name="R", role="resident", password="pass")
         self.building = Building.objects.create(name="Monthly", address="Address", manager=self.manager, total_floors=1, total_units=1)
         self.unit = Unit.objects.create(building=self.building, unit_number="1", floor_number=1)
@@ -89,7 +97,13 @@ class PersonalWalletAndMonthlyChargeAPITests(APITestCase):
     def test_other_manager_cannot_list_foreign_charges(self):
         UnitCharge.objects.create(unit=self.unit, billing_period=self.period, title="Monthly", amount=Decimal("75.00"), payment_method="monthly_charge")
         other = get_user_model().objects.create_user(
-            username="other-mgr", email="o@example.com", first_name="O", last_name="M", role="manager", password="pass"
+            username="other-mgr",
+            email="o@example.com",
+            first_name="O",
+            last_name="M",
+            role="manager",
+            manager_approval_status=get_user_model().ManagerApprovalStatus.APPROVED,
+            password="pass",
         )
         self.client.force_authenticate(other)
         response = self.client.get(

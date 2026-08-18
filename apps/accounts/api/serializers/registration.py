@@ -42,6 +42,11 @@ class RegisterSerializer(serializers.Serializer):
         trim_whitespace=False,
         style={"input_type": "password"},
     )
+    unit_id = serializers.IntegerField(
+        write_only=True,
+        required=False,
+        min_value=1,
+    )
 
     def validate_email(self, value: str) -> str:
         User = get_user_model()
@@ -86,10 +91,27 @@ class RegisterSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs: dict) -> dict:
+        self._validate_residency_selection(attrs)
         self._validate_password_confirmation(attrs)
         self._validate_password_strength(attrs)
 
         return attrs
+
+    @staticmethod
+    def _validate_residency_selection(attrs: dict) -> None:
+        User = get_user_model()
+        is_resident = attrs["role"] == User.Role.RESIDENT
+        has_unit = "unit_id" in attrs
+
+        if is_resident and not has_unit:
+            raise serializers.ValidationError(
+                {"unit_id": "Residents must select a unit."}
+            )
+
+        if not is_resident and has_unit:
+            raise serializers.ValidationError(
+                {"unit_id": "Only residents can select a unit."}
+            )
 
     @staticmethod
     def _validate_password_confirmation(attrs: dict) -> None:
