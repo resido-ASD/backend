@@ -19,4 +19,20 @@ class BuildingNotFoundError(PollError):
 
 
 class PollNotFoundError(PollError):
-    """Raised when a manager cannot access a poll."""
+    """Raised when a user cannot access a poll."""
+
+
+class PollClosedError(PollError):
+    """Raised when a closed poll cannot accept a vote."""
+
+
+class DuplicateVoteError(PollError):
+    """Raised when a resident has already voted in a poll."""
+
+
+class InvalidPollOptionSelectionError(PollError):
+    """Raised when the selected option does not belong to the poll."""
+
+
+class InvalidTextResponseError(PollError):
+    """Raised when text is submitted for a poll without a text box."""

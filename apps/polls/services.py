@@ -1,16 +1,21 @@
 from collections.abc import Iterable
 
 from django.contrib.auth.base_user import AbstractBaseUser
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
-from apps.buildings.models import Building
+from apps.buildings.models import Building, UnitResident
 from apps.polls.exceptions import (
     BuildingNotFoundError,
+    DuplicateVoteError,
     InsufficientPollOptionsError,
     InvalidPollOptionError,
+    InvalidPollOptionSelectionError,
     InvalidPollQuestionError,
+    InvalidTextResponseError,
+    PollClosedError,
+    PollNotFoundError,
 )
-from apps.polls.models import Poll, PollOption
+from apps.polls.models import Poll, PollOption, Vote
 
 
 MIN_POLL_OPTIONS = 2
@@ -100,3 +105,61 @@ def create_poll_for_manager(
         description=description,
         has_text_box=has_text_box,
     )
+
+@transaction.atomic
+def cast_vote(
+    *,
+    resident: AbstractBaseUser,
+    poll_id: int,
+    option_id: int,
+    text_response: str = "",
+) -> Vote:
+    active_building_ids = UnitResident.objects.filter(
+        resident=resident,
+        moved_out_at__isnull=True,
+    ).values("unit__building_id")
+
+    poll = (
+        Poll.objects.select_for_update(of=("self",))
+        .filter(
+            pk=poll_id,
+            building_id__in=active_building_ids,
+        )
+        .first()
+    )
+
+    if poll is None:
+        raise PollNotFoundError()
+
+    if poll.status != Poll.Status.OPEN:
+        raise PollClosedError()
+
+    option = PollOption.objects.filter(
+        pk=option_id,
+        poll=poll,
+    ).first()
+
+    if option is None:
+        raise InvalidPollOptionSelectionError()
+
+    normalized_text_response = _normalize_text(text_response)
+
+    if normalized_text_response and not poll.has_text_box:
+        raise InvalidTextResponseError()
+
+    if Vote.objects.filter(
+        poll=poll,
+        voter=resident,
+    ).exists():
+        raise DuplicateVoteError()
+
+    try:
+        with transaction.atomic():
+            return Vote.objects.create(
+                poll=poll,
+                option=option,
+                voter=resident,
+                text_response=normalized_text_response,
+            )
+    except IntegrityError as exc:
+        raise DuplicateVoteError() from exc
