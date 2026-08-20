@@ -51,9 +51,14 @@ urlpatterns = [
         include("apps.financials.api.urls"),
     ),
     path(
+        "api/polls/",
+        include("apps.polls.api.urls"),
+    ),
+    path(
         "api/messenger/",
         include("apps.messenger.api.urls"),
     ),
+
     # OpenAPI schema
     path(
         "api/schema/",
