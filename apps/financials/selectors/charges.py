@@ -52,3 +52,17 @@ def list_resident_payment_history(*, resident, ordering="-paid_at"):
         "charge__billing_period",
         "charge__service_cost",
     ).order_by(ALLOWED_ORDERING.get(ordering, "-paid_at"), "-id")
+
+
+def list_manager_charges(*, manager, building_id, period_status=None, ordering="-created_at"):
+    queryset = UnitCharge.objects.filter(
+        unit__building_id=building_id,
+        unit__building__manager=manager,
+    ).select_related(
+        "unit",
+        "billing_period",
+        "service_cost",
+    )
+    if period_status is not None:
+        queryset = queryset.filter(billing_period__status=period_status)
+    return queryset.order_by(ALLOWED_ORDERING.get(ordering, "-created_at"), "-id")

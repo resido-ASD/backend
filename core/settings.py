@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "apps.announcements",
     "apps.financials",
     "apps.polls",
+    "apps.messenger",
 
     # Third-party apps
     "rest_framework",
