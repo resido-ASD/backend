@@ -50,6 +50,10 @@ urlpatterns = [
         "api/financial/",
         include("apps.financials.api.urls"),
     ),
+    path(
+        "api/polls/",
+        include("apps.polls.api.urls"),
+    ),
     # OpenAPI schema
     path(
         "api/schema/",

@@ -12,3 +12,11 @@ class InvalidPollOptionError(PollError):
 
 class InsufficientPollOptionsError(PollError):
     """Raised when a poll has fewer than two options."""
+
+
+class BuildingNotFoundError(PollError):
+    """Raised when a manager cannot access the selected building."""
+
+
+class PollNotFoundError(PollError):
+    """Raised when a manager cannot access a poll."""

@@ -1,21 +1,22 @@
 from collections.abc import Iterable
 
+from django.contrib.auth.base_user import AbstractBaseUser
 from django.db import transaction
 
 from apps.buildings.models import Building
-
-from .exceptions import (
+from apps.polls.exceptions import (
+    BuildingNotFoundError,
     InsufficientPollOptionsError,
     InvalidPollOptionError,
     InvalidPollQuestionError,
 )
-from .models import Poll, PollOption
+from apps.polls.models import Poll, PollOption
 
 
 MIN_POLL_OPTIONS = 2
 
 
-def _normalize_text(value):
+def _normalize_text(value) -> str:
     if value is None:
         return ""
 
@@ -35,7 +36,7 @@ def create_poll(
 
     if not normalized_question:
         raise InvalidPollQuestionError(
-            "Poll question cannot be blank."
+            "Poll question cannot be blank.",
         )
 
     normalized_options = [
@@ -45,12 +46,12 @@ def create_poll(
 
     if len(normalized_options) < MIN_POLL_OPTIONS:
         raise InsufficientPollOptionsError(
-            "A poll must have at least two options."
+            "A poll must have at least two options.",
         )
 
     if any(not option_text for option_text in normalized_options):
         raise InvalidPollOptionError(
-            "Poll options cannot be blank."
+            "Poll options cannot be blank.",
         )
 
     poll = Poll.objects.create(
@@ -68,7 +69,34 @@ def create_poll(
                 text=option_text,
             )
             for option_text in normalized_options
-        ]
+        ],
     )
 
     return poll
+
+
+@transaction.atomic
+def create_poll_for_manager(
+    *,
+    manager: AbstractBaseUser,
+    building_id: int,
+    question: str,
+    option_texts: Iterable[str],
+    description: str = "",
+    has_text_box: bool = False,
+) -> Poll:
+    building = Building.objects.filter(
+        pk=building_id,
+        manager=manager,
+    ).first()
+
+    if building is None:
+        raise BuildingNotFoundError()
+
+    return create_poll(
+        building=building,
+        question=question,
+        option_texts=option_texts,
+        description=description,
+        has_text_box=has_text_box,
+    )
