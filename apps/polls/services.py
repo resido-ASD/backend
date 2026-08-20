@@ -11,6 +11,7 @@ from apps.polls.exceptions import (
     InvalidPollOptionError,
     InvalidPollOptionSelectionError,
     InvalidPollQuestionError,
+    InvalidPollTransitionError,
     InvalidTextResponseError,
     PollClosedError,
     PollNotFoundError,
@@ -163,3 +164,30 @@ def cast_vote(
             )
     except IntegrityError as exc:
         raise DuplicateVoteError() from exc
+
+
+@transaction.atomic
+def close_poll_for_manager(
+    *,
+    manager: AbstractBaseUser,
+    poll_id: int,
+) -> Poll:
+    poll = (
+        Poll.objects.select_for_update(of=("self",))
+        .filter(
+            pk=poll_id,
+            building__manager=manager,
+        )
+        .first()
+    )
+
+    if poll is None:
+        raise PollNotFoundError()
+
+    if poll.status != Poll.Status.OPEN:
+        raise InvalidPollTransitionError()
+
+    poll.status = Poll.Status.CLOSED
+    poll.save(update_fields=("status", "updated_at"))
+
+    return poll

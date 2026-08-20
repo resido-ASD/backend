@@ -36,3 +36,7 @@ class InvalidPollOptionSelectionError(PollError):
 
 class InvalidTextResponseError(PollError):
     """Raised when text is submitted for a poll without a text box."""
+
+
+class InvalidPollTransitionError(PollError):
+    """Raised when a poll cannot move to the requested status."""
