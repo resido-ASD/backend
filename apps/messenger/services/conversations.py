@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Prefetch, Q, QuerySet
+from django.db.models import Count, Prefetch, Q, QuerySet
 from rest_framework.exceptions import NotFound, ValidationError
 
 from apps.messenger.models import Conversation, Message
@@ -15,6 +15,14 @@ def list_user_conversations(*, user) -> QuerySet:
     return (
         Conversation.objects.filter(
             Q(participant_one=user) | Q(participant_two=user)
+        )
+        .annotate(
+            unread_count=Count(
+                "messages",
+                filter=Q(messages__is_read=False)
+                & ~Q(messages__sender=user),
+                distinct=True,
+            )
         )
         .select_related("participant_one", "participant_two")
         .prefetch_related(
@@ -75,6 +83,19 @@ def list_conversation_messages(
     return Message.objects.filter(
         conversation=conversation,
     ).select_related("sender")
+
+
+@transaction.atomic
+def mark_conversation_messages_read(*, user, conversation_id: int) -> int:
+    conversation = get_user_conversation(
+        user=user,
+        conversation_id=conversation_id,
+    )
+    updated_count = Message.objects.filter(
+        conversation=conversation,
+        is_read=False,
+    ).exclude(sender=user).update(is_read=True)
+    return updated_count
 
 
 @transaction.atomic

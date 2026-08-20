@@ -7,10 +7,12 @@ from rest_framework.response import Response
 from apps.messenger.api.serializers import (
     ConversationCreateSerializer,
     ConversationSerializer,
+    MarkReadResponseSerializer,
 )
 from apps.messenger.services.conversations import (
     get_or_create_conversation,
     list_user_conversations,
+    mark_conversation_messages_read,
 )
 
 
@@ -23,6 +25,7 @@ class ConversationListCreateAPIView(GenericAPIView):
         output_serializer = ConversationSerializer(
             conversations,
             many=True,
+            context={"request": request},
         )
         return Response(output_serializer.data)
 
@@ -34,9 +37,27 @@ class ConversationListCreateAPIView(GenericAPIView):
             user=request.user,
             participant_id=input_serializer.validated_data["participant_id"],
         )
-        output_serializer = ConversationSerializer(instance=conversation)
+        output_serializer = ConversationSerializer(
+            instance=conversation,
+            context={"request": request},
+        )
 
         return Response(
             output_serializer.data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class ConversationMarkReadAPIView(GenericAPIView):
+    permission_classes = (IsAuthenticated,)
+    serializer_class = MarkReadResponseSerializer
+
+    def post(self, request: Request, conversation_id: int) -> Response:
+        marked_count = mark_conversation_messages_read(
+            user=request.user,
+            conversation_id=conversation_id,
+        )
+        return Response(
+            {"marked_count": marked_count},
             status=status.HTTP_200_OK,
         )

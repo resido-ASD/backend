@@ -15,6 +15,10 @@ class MessageCreateSerializer(serializers.Serializer):
     )
 
 
+class MarkReadResponseSerializer(serializers.Serializer):
+    marked_count = serializers.IntegerField(read_only=True)
+
+
 class MessageSerializer(serializers.ModelSerializer):
     sender = UserSummarySerializer(read_only=True)
 
@@ -35,6 +39,7 @@ class ConversationSerializer(serializers.ModelSerializer):
     participant_one = UserSummarySerializer(read_only=True)
     participant_two = UserSummarySerializer(read_only=True)
     last_message = serializers.SerializerMethodField()
+    unread_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Conversation
@@ -45,6 +50,7 @@ class ConversationSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
             "last_message",
+            "unread_count",
         )
         read_only_fields = fields
 
@@ -54,3 +60,6 @@ class ConversationSerializer(serializers.ModelSerializer):
         if message is None:
             return None
         return MessageSerializer(instance=message).data
+
+    def get_unread_count(self, conversation):
+        return getattr(conversation, "unread_count", 0)
