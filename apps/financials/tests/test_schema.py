@@ -14,7 +14,7 @@ class FinancialOpenAPITests(TestCase):
             "/api/financial/wallet/me/",
             "/api/financial/buildings/{building_id}/wallet/credit/",
             "/api/financial/buildings/{building_id}/charges/",
-            "/api/financial/buildings/{building_id}/monthly-charges/",
+            "/api/financial/buildings/{building_name}/monthly-charges/",
             "/api/financial/charges/",
             "/api/financial/charges/{charge_id}/pay/",
             "/api/financial/charges/{charge_id}/mark-paid/",

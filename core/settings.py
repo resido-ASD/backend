@@ -49,6 +49,8 @@ INSTALLED_APPS = [
     "apps.reservations",
     "apps.announcements",
     "apps.financials",
+    "apps.polls",
+    "apps.messenger",
 
     # Third-party apps
     "rest_framework",
@@ -168,6 +170,15 @@ SPECTACULAR_SETTINGS = {
             ("confirmed", "Confirmed"),
             ("cancelled", "Cancelled"),
             ("attended", "Attended"),
+        ],
+        "PollStatusEnum": [
+            ("OPEN", "Open"),
+            ("CLOSED", "Closed"),
+        ],
+        "ManagerApprovalStatusEnum": [
+            ("pending", "Pending"),
+            ("approved", "Approved"),
+            ("rejected", "Rejected"),
         ],
     },
 }
