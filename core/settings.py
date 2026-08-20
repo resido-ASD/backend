@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "apps.reservations",
     "apps.announcements",
     "apps.financials",
+    "apps.messenger",
 
     # Third-party apps
     "rest_framework",
