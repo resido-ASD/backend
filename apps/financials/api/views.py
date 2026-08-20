@@ -330,11 +330,15 @@ class MonthlyChargeAPIView(APIView):
     permission_classes = (IsManager,)
 
     @extend_schema(operation_id="financial_monthly_charge_create", summary="Create monthly charges for active building units", tags=["Financial Management"], request=MonthlyChargeInputSerializer, responses={status.HTTP_201_CREATED: MonthlyChargeResultSerializer(many=True)})
-    def post(self, request, building_id):
+    def post(self, request, building_name):
         serializer = MonthlyChargeInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            charges = create_monthly_charges(building_id=building_id, manager=request.user, **serializer.validated_data)
+            charges = create_monthly_charges(
+                building_name=building_name,
+                manager=request.user,
+                **serializer.validated_data,
+            )
         except (FinancialAccessDeniedError,):
             return Response({"detail": "You cannot manage this building."}, status=status.HTTP_403_FORBIDDEN)
         except (NextBillingPeriodNotFoundError, BuildingHasNoUnitsError, ValueError) as error:
