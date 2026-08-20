@@ -8,6 +8,7 @@ from apps.accounts.permissions import IsManager, IsResident
 from apps.polls.api.serializers import (
     CastVoteSerializer,
     CreatePollSerializer,
+    ManagerPollResultsSerializer,
     ManagerPollSerializer,
     ResidentPollSerializer,
     ResidentVoteSerializer,
@@ -19,17 +20,23 @@ from apps.polls.exceptions import (
     InvalidPollOptionError,
     InvalidPollOptionSelectionError,
     InvalidPollQuestionError,
+    InvalidPollTransitionError,
     InvalidTextResponseError,
     PollClosedError,
     PollNotFoundError,
 )
 from apps.polls.selectors import (
     get_poll_for_manager,
+    get_poll_results_for_manager,
     get_poll_for_resident,
     list_polls_for_manager,
     list_polls_for_resident,
 )
-from apps.polls.services import cast_vote, create_poll_for_manager
+from apps.polls.services import (
+    cast_vote,
+    close_poll_for_manager,
+    create_poll_for_manager,
+)
 
 
 class ManagerPollCollectionAPIView(APIView):
@@ -190,7 +197,124 @@ class ManagerPollDetailAPIView(APIView):
             serializer.data,
             status=status.HTTP_200_OK,
         )
-    
+
+
+class ManagerPollResultsAPIView(APIView):
+    permission_classes = (IsManager,)
+
+    @extend_schema(
+        operation_id="polls_manager_results",
+        summary="Get managed poll results",
+        description=(
+            "Returns aggregate vote counts and percentages for a poll owned "
+            "by the authenticated approved manager. Voter identities are "
+            "never included."
+        ),
+        tags=["Polls"],
+        responses={
+            status.HTTP_200_OK: ManagerPollResultsSerializer,
+            status.HTTP_401_UNAUTHORIZED: OpenApiResponse(
+                description="Authentication credentials are invalid.",
+            ),
+            status.HTTP_403_FORBIDDEN: OpenApiResponse(
+                description=(
+                    "Only approved managers can view poll results."
+                ),
+            ),
+            status.HTTP_404_NOT_FOUND: OpenApiResponse(
+                description=(
+                    "The poll does not exist or belongs to another manager."
+                ),
+            ),
+        },
+    )
+    def get(
+        self,
+        request: Request,
+        poll_id: int,
+    ) -> Response:
+        results = get_poll_results_for_manager(
+            manager=request.user,
+            poll_id=poll_id,
+        )
+
+        if results is None:
+            return Response(
+                {"detail": "Poll not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        serializer = ManagerPollResultsSerializer(results)
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK,
+        )
+
+
+class ManagerPollCloseAPIView(APIView):
+    permission_classes = (IsManager,)
+
+    @extend_schema(
+        operation_id="polls_manager_close",
+        summary="Close managed poll",
+        description=(
+            "Moves an open poll owned by the authenticated approved manager "
+            "to the closed status. Closed polls cannot be closed again."
+        ),
+        tags=["Polls"],
+        request=None,
+        responses={
+            status.HTTP_200_OK: ManagerPollSerializer,
+            status.HTTP_401_UNAUTHORIZED: OpenApiResponse(
+                description="Authentication credentials are invalid.",
+            ),
+            status.HTTP_403_FORBIDDEN: OpenApiResponse(
+                description="Only approved managers can close polls.",
+            ),
+            status.HTTP_404_NOT_FOUND: OpenApiResponse(
+                description=(
+                    "The poll does not exist or belongs to another manager."
+                ),
+            ),
+            status.HTTP_409_CONFLICT: OpenApiResponse(
+                description="The poll is already closed.",
+            ),
+        },
+    )
+    def post(
+        self,
+        request: Request,
+        poll_id: int,
+    ) -> Response:
+        try:
+            poll = close_poll_for_manager(
+                manager=request.user,
+                poll_id=poll_id,
+            )
+        except PollNotFoundError:
+            return Response(
+                {"detail": "Poll not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except InvalidPollTransitionError:
+            return Response(
+                {"detail": "The poll is already closed."},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        poll = get_poll_for_manager(
+            manager=request.user,
+            poll_id=poll.id,
+        )
+        serializer = ManagerPollSerializer(poll)
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK,
+        )
+
+
 class ResidentPollFeedAPIView(APIView):
     permission_classes = (IsResident,)
 

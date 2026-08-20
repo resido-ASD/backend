@@ -73,3 +73,26 @@ class ResidentVoteSerializer(serializers.Serializer):
     option_id = serializers.IntegerField(read_only=True)
     text_response = serializers.CharField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
+
+
+class PollOptionResultSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    text = serializers.CharField(read_only=True)
+    vote_count = serializers.IntegerField(read_only=True)
+    percentage = serializers.FloatField(read_only=True)
+
+
+class ManagerPollResultsSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    building_id = serializers.IntegerField(read_only=True)
+    building_name = serializers.CharField(read_only=True)
+    question = serializers.CharField(read_only=True)
+    status = serializers.ChoiceField(
+        choices=Poll.Status.choices,
+        read_only=True,
+    )
+    total_votes = serializers.IntegerField(read_only=True)
+    options = PollOptionResultSerializer(
+        many=True,
+        read_only=True,
+    )

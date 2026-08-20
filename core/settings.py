@@ -170,6 +170,15 @@ SPECTACULAR_SETTINGS = {
             ("cancelled", "Cancelled"),
             ("attended", "Attended"),
         ],
+        "PollStatusEnum": [
+            ("OPEN", "Open"),
+            ("CLOSED", "Closed"),
+        ],
+        "ManagerApprovalStatusEnum": [
+            ("pending", "Pending"),
+            ("approved", "Approved"),
+            ("rejected", "Rejected"),
+        ],
     },
 }
 

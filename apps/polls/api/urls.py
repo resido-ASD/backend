@@ -1,8 +1,10 @@
 from django.urls import path
 
 from apps.polls.api.views import (
+    ManagerPollCloseAPIView,
     ManagerPollCollectionAPIView,
     ManagerPollDetailAPIView,
+    ManagerPollResultsAPIView,
     ResidentPollDetailAPIView,
     ResidentPollFeedAPIView,
     ResidentPollVoteAPIView,
@@ -31,6 +33,16 @@ urlpatterns = [
         "",
         ManagerPollCollectionAPIView.as_view(),
         name="manager-collection",
+    ),
+    path(
+        "<int:poll_id>/results/",
+        ManagerPollResultsAPIView.as_view(),
+        name="manager-results",
+    ),
+    path(
+        "<int:poll_id>/close/",
+        ManagerPollCloseAPIView.as_view(),
+        name="manager-close",
     ),
     path(
         "<int:poll_id>/",
