@@ -53,3 +53,23 @@ class ManagerPollSerializer(serializers.Serializer):
     )
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
+
+class ResidentPollSerializer(ManagerPollSerializer):
+    pass
+
+
+class CastVoteSerializer(serializers.Serializer):
+    option_id = serializers.IntegerField(min_value=1)
+    text_response = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+
+
+class ResidentVoteSerializer(serializers.Serializer):
+    id = serializers.IntegerField(read_only=True)
+    poll_id = serializers.IntegerField(read_only=True)
+    option_id = serializers.IntegerField(read_only=True)
+    text_response = serializers.CharField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
