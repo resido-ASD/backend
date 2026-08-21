@@ -19,6 +19,7 @@ def list_service_requests_for_user(
         "assigned_worker",
         "building",
         "unit",
+        "service_cost",
     ).order_by("-created_at")
 
     if user.role == User.Role.RESIDENT.value:

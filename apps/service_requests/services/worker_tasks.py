@@ -39,4 +39,5 @@ def list_worker_tasks(
         "building",
         "unit",
         "resident",
+        "service_cost",
     )
