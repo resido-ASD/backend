@@ -49,4 +49,4 @@ backend-tests:
 security-check:
   stage: security
   script:
-    - pip-audit || true
+    - pip-audit
