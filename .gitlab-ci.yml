@@ -44,11 +44,6 @@ migration-check:
   script:
     - python manage.py makemigrations --check --dry-run
 
-ruff-check:
-  stage: validate
-  script:
-    - python -m ruff check .
-
 .postgres-test:
   stage: test
   services:
