@@ -1,7 +1,35 @@
+darkube_build_asd-backend_asd-spring2026_hamravesh-c11:
+  image: hamravesh.hamdocker.ir/public/darkube-cli:v1.1
+  interruptible: true
+  before_script: []
+  only:
+    refs:
+      - main
+  script:
+    - IMAGE_ADDRESS="registry.hamdocker.ir/asd-spring2026/asd-backend"
+    - 'darkube build --push -t $IMAGE_ADDRESS:$CI_COMMIT_SHORT_SHA -t $IMAGE_ADDRESS:$CI_COMMIT_REF_SLUG
+      --workdir . --file ./Dockerfile --build-context . '
+  stage: build
+
+darkube_deploy_asd-backend_asd-spring2026_hamravesh-c11:
+  image: hamravesh.hamdocker.ir/public/darkube-cli:v1.1
+  interruptible: true
+  before_script: []
+  only:
+    refs:
+      - main
+  script:
+    - darkube deploy --token ${DEPLOY_TOKEN_ASD_BACKEND_ASD_SPRING2026_HAMRAVESH_C11}
+      --app-id ${APP_ID_ASD_BACKEND_ASD_SPRING2026_HAMRAVESH_C11} --image-tag ${CI_COMMIT_SHORT_SHA}
+      --job-id ${CI_JOB_ID}
+  stage: deploy
+
 stages:
   - validate
   - test
   - security
+  - build
+  - deploy
 
 workflow:
   rules:
@@ -82,4 +110,4 @@ backend-concurrency-tests:
 dependency-audit:
   stage: security
   script:
-    - python -m pip_audit || true
+    - python -m pip_audit
