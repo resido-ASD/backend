@@ -1,31 +1,66 @@
+darkube_build_asd-backend_asd-spring2026_hamravesh-c11:
+  image: hamravesh.hamdocker.ir/public/darkube-cli:v1.1
+  interruptible: true
+  before_script: []
+  only:
+    refs:
+      - main
+  script:
+    - IMAGE_ADDRESS="registry.hamdocker.ir/asd-spring2026/asd-backend"
+    - 'darkube build --push -t $IMAGE_ADDRESS:$CI_COMMIT_SHORT_SHA -t $IMAGE_ADDRESS:$CI_COMMIT_REF_SLUG
+      --workdir . --file ./Dockerfile --build-context . '
+  stage: build
+
+darkube_deploy_asd-backend_asd-spring2026_hamravesh-c11:
+  image: hamravesh.hamdocker.ir/public/darkube-cli:v1.1
+  interruptible: true
+  before_script: []
+  only:
+    refs:
+      - main
+  script:
+    - darkube deploy --token ${DEPLOY_TOKEN_ASD_BACKEND_ASD_SPRING2026_HAMRAVESH_C11}
+      --app-id ${APP_ID_ASD_BACKEND_ASD_SPRING2026_HAMRAVESH_C11} --image-tag ${CI_COMMIT_SHORT_SHA}
+      --job-id ${CI_JOB_ID}
+  stage: deploy
+
 stages:
   - validate
   - test
   - security
+  - build
+  - deploy
 
 workflow:
   rules:
-    - if: '$CI_COMMIT_BRANCH == "staging"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && ($CI_COMMIT_BRANCH == "staging" || $CI_COMMIT_BRANCH == "main")'
     - when: never
 
 variables:
   POSTGRES_DB: $DB_NAME
   POSTGRES_USER: $DB_USER
   POSTGRES_PASSWORD: $DB_PASSWORD
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 default:
   image: python:3.12-slim
   interruptible: true
 
 cache:
+  key:
+    files:
+      - requirements.txt
+    prefix: python-3.12
   paths:
-    - .cache/pip
+    - .cache/pip/
+  policy: pull-push
 
 before_script:
-  - apt-get update
-  - apt-get install -y gcc libpq-dev
-  - pip install --upgrade pip
-  - pip install -r requirements.txt
+  - python --version
+  - python -m pip install --upgrade pip
+  - python -m pip install --cache-dir "$PIP_CACHE_DIR" -r requirements.txt
+  - python -m pip check
 
 django-check:
   stage: validate
@@ -37,16 +72,42 @@ migration-check:
   script:
     - python manage.py makemigrations --check --dry-run
 
-backend-tests:
+.postgres-test:
   stage: test
   services:
     - name: postgres:16-alpine
       alias: postgres
-  script:
-    - coverage run manage.py test --verbosity=2
-    - coverage report
+  artifacts:
+    when: always
+    expire_in: 7 days
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage/*.xml
+    paths:
+      - coverage/
 
-security-check:
+backend-unit-and-integration-tests:
+  extends: .postgres-test
+  script:
+    - |
+      test_modules=$(find apps -path '*/tests/test_*.py' ! -name 'test_concurrency.py' | sort | sed -e 's|/|.|g' -e 's|\.py$||')
+      coverage run manage.py test $test_modules --verbosity=2
+      coverage report --show-missing
+      mkdir -p coverage
+      coverage xml -o coverage/unit-and-integration.xml
+  coverage: '/TOTAL\s+\d+\s+\d+\s+(\d+%)/'
+
+backend-concurrency-tests:
+  extends: .postgres-test
+  script:
+    - coverage run manage.py test apps.financials.tests.test_concurrency apps.reservations.tests.test_concurrency --verbosity=2
+    - coverage report --show-missing
+    - mkdir -p coverage
+    - coverage xml -o coverage/concurrency.xml
+  coverage: '/TOTAL\s+\d+\s+\d+\s+(\d+%)/'
+
+dependency-audit:
   stage: security
   script:
-    - pip-audit
+    - python -m pip_audit
