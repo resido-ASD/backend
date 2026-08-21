@@ -21,5 +21,12 @@ class ServiceRequestListSerializer(serializers.Serializer):
         allow_null=True,
     )
 
+    payment_method = serializers.CharField(
+        source="service_cost.payment_method",
+        read_only=True,
+        allow_null=True,
+        default=None,
+    )
+
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
