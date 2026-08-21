@@ -134,6 +134,16 @@ CORS_ALLOWED_ORIGINS = [
     ).split(",")
 ]
 
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip()
+    for origin in config(
+        "CSRF_TRUSTED_ORIGINS",
+        default="",
+    ).split(",")
+    if origin.strip()
+]
+
+
 # Django REST Framework
 
 REST_FRAMEWORK = {
