@@ -10,6 +10,8 @@ from apps.financials.models import (
     UserWalletTransaction,
     WalletTransaction,
 )
+from apps.financials.services.allocation import CENT
+from apps.financials.services.billing_periods import _lock_managed_building
 
 
 def credit_building_wallet(
@@ -55,4 +57,3 @@ def credit_user_wallet(*, user, amount: Decimal, description: str = ""):
         wallet=wallet, transaction_type=UserWalletTransaction.Type.CREDIT,
         amount=normalized_amount, balance_after=wallet.balance, description=description,
     )
-

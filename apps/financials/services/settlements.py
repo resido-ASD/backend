@@ -145,6 +145,7 @@ def preview_service_cost(
         "can_settle": can_settle,
     }
 
+@transaction.atomic
 def settle_service_cost(
     *,
     service_request_id: int,

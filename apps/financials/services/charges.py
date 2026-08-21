@@ -21,6 +21,7 @@ from apps.financials.models import (
     UserWallet,
     UserWalletTransaction,
 )
+from apps.financials.services.allocation import CENT
 
 
 def _lock_managed_building_by_name(*, building_name: str, manager):
@@ -34,6 +35,7 @@ def _lock_managed_building_by_name(*, building_name: str, manager):
     return building
 
 
+@transaction.atomic
 def create_monthly_charges(
     *,
     building_name: str,
@@ -137,4 +139,3 @@ def mark_unit_charge_paid_by_manager(*, charge_id: int, manager):
     charge.paid_at = paid_at
     charge.save(update_fields=("status", "paid_at", "updated_at"))
     return payment
-
