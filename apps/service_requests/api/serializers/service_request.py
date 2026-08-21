@@ -18,6 +18,12 @@ class WorkerTaskSerializer(serializers.ModelSerializer):
     building = BuildingSummarySerializer(read_only=True)
     unit = UnitSummarySerializer(read_only=True, allow_null=True)
     resident = UserSummarySerializer(read_only=True)
+    payment_method = serializers.CharField(
+        source="service_cost.payment_method",
+        read_only=True,
+        allow_null=True,
+        default=None,
+    )
 
     class Meta:
         model = ServiceRequest
@@ -29,6 +35,7 @@ class WorkerTaskSerializer(serializers.ModelSerializer):
             "building",
             "unit",
             "resident",
+            "payment_method",
             "assigned_at",
             "completed_at",
             "created_at",
@@ -57,6 +64,12 @@ class ServiceRequestDetailSerializer(serializers.Serializer):
     )
 
     status = serializers.CharField(read_only=True)
+    payment_method = serializers.CharField(
+        source="service_cost.payment_method",
+        read_only=True,
+        allow_null=True,
+        default=None,
+    )
 
     assigned_at = serializers.DateTimeField(
         read_only=True,
