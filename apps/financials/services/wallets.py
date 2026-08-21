@@ -13,7 +13,7 @@ from apps.financials.models import (
 from apps.financials.services.allocation import CENT
 from apps.financials.services.billing_periods import _lock_managed_building
 
-
+@transaction.atomic
 def credit_building_wallet(
     *,
     building_id: int,
