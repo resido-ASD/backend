@@ -149,6 +149,7 @@ CSRF_TRUSTED_ORIGINS = [
 ]
 
 
+
 # Django REST Framework
 
 REST_FRAMEWORK = {
