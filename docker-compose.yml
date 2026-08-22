@@ -22,6 +22,7 @@ services:
       - .env
     command: >
       sh -c "python manage.py migrate &&
+             if [ \"$SHOULD_SEED\" = \"1\" ]; then python manage.py seed_demo; fi &&
              gunicorn core.wsgi:application --bind 0.0.0.0:8000"
     volumes:
       - .:/app
