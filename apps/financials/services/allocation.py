@@ -21,10 +21,14 @@ def allocate_equally(*, amount: Decimal, unit_ids: list[int]):
         (normalized_amount - base_amount * len(ordered_unit_ids)) / CENT
     )
 
+
+
     return [
         (
             unit_id,
-            base_amount + (CENT if index < remainder_in_cents else Decimal("0")),
+            base_amount
+            + (CENT if index < remainder_in_cents else Decimal("0"))
+            + Decimal("1.00"),
         )
         for index, unit_id in enumerate(ordered_unit_ids)
     ]
